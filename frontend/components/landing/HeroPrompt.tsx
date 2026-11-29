@@ -38,7 +38,7 @@ function useTypedPlaceholder(active: boolean) {
   return text;
 }
 
-export default function HeroPrompt() {
+export default function HeroPrompt({ id = "hero-task", onValue }: { id?: string; onValue?: (v: string) => void } = {}) {
   const go = useCurtain();
   const { user } = useAuth();
   const [value, setValue] = useState("");
@@ -59,11 +59,14 @@ export default function HeroPrompt() {
         submit();
       }}
     >
-      <label htmlFor="hero-task" className="sr-only">Describe the app you want</label>
+      <label htmlFor={id} className="sr-only">Describe the app you want</label>
       <input
-        id="hero-task"
+        id={id}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => {
+          setValue(e.target.value);
+          onValue?.(e.target.value);
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         placeholder={placeholder || " "}

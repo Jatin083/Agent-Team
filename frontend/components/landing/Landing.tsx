@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../AuthProvider";
 import { GitHubIcon, Logo } from "../Icons";
+import Mascot from "../Mascot";
+import MascotStage from "../MascotStage";
 import ThemePicker from "../ThemePicker";
 import { CurtainLink, useCurtain } from "./Curtain";
 import { StackCards, WordReveal } from "./parts";
@@ -12,6 +14,7 @@ import HeroPrompt from "./HeroPrompt";
 import LiveGradient from "./LiveGradient";
 import LiveRun from "./LiveRun";
 import FeatureReel from "./FeatureReel";
+import HowRelay from "./HowRelay";
 import IntroLoader, { useIntroDone } from "./IntroLoader";
 import { useLenis } from "./useLenis";
 // ReactBits (reactbits.dev), copied in as source
@@ -81,7 +84,7 @@ export const PAGES = [
   { href: "/built-with", label: "Built with", line: "The architecture, from your brief to the models" },
 ];
 
-const REPO = "https://github.com/Jatin083/multi-agent-llm-team";
+const REPO = "https://github.com/Jatin083/Agent-Team";
 
 
 function Hero({ cta }: { cta: { to: string; label: string } }) {
@@ -99,7 +102,6 @@ function Hero({ cta }: { cta: { to: string; label: string } }) {
   }, []);
   // Parallax: the window and the run card drift at different speeds as the hero leaves.
   const still = reduced || !wide;
-  const yCard = useTransform(scrollYProgress, [0, 1], [0, still ? 0 : -80]);
   // entrances wait until the first-visit intro has finished
   const ready = useIntroDone();
   const rise = (delay: number) => ({
@@ -110,7 +112,6 @@ function Hero({ cta }: { cta: { to: string; label: string } }) {
 
   return (
     <section ref={ref} className="hero-c grain">
-      <LiveGradient />
       <div className="hero-c-inner">
         <div>
           {ready ? (
@@ -138,11 +139,9 @@ function Hero({ cta }: { cta: { to: string; label: string } }) {
             <HeroPrompt />
             <CurtainLink href="/how-it-works" className="hero-c-link">or see how it works first</CurtainLink>
           </motion.div>
-          <motion.p className="mono hero-c-note" {...rise(0.95)}>Runs on Claude, OpenAI, Gemini or a free Groq model</motion.p>
         </div>
         <motion.div
           className="hero-c-art"
-          style={{ y: yCard }}
           initial={reduced ? false : { opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.9, ease: EASE, delay: 0.2 }}
@@ -155,11 +154,11 @@ function Hero({ cta }: { cta: { to: string; label: string } }) {
   );
 }
 
-function SectionHead({ kicker, title, children }: { kicker: string; title: string; children?: React.ReactNode }) {
+function SectionHead({ kicker, title, children }: { kicker?: string; title: string; children?: React.ReactNode }) {
   return (
     <div className="shead">
       <div>
-        <p className="mono shead-kicker">{kicker}</p>
+        {kicker && <p className="mono shead-kicker">{kicker}</p>}
         <h2 className="display">{title}</h2>
       </div>
       {children}
@@ -203,17 +202,38 @@ function Nav({ cta }: { cta: { to: string; label: string } }) {
 function Close({ cta }: { cta: { to: string; label: string } }) {
   const go = useCurtain();
   const { user } = useAuth();
+  const reduced = useReducedMotion();
+  const [brief, setBrief] = useState("");
+  // one rise when the panel scrolls in
+  const up = (d: number) => ({
+    initial: reduced ? false : { opacity: 0, y: 16 },
+    whileInView: { opacity: 1, y: 0 },
+    viewport: { once: true, amount: 0.4 },
+    transition: { duration: 0.6, ease: EASE, delay: d },
+  });
   return (
     <section className="close-c">
-      <div className="close-c-inner halftone">
-        <LiveGradient className="lg-close" intensity={1.4} />
-        <span className="close-c-mark"><Logo size={40} /></span>
-        <h2 className="display">Give the team its first task</h2>
-        <p>Create an account and describe an app. You will be looking at a tested version a few seconds later.</p>
-        <div className="close-c-ctas">
-          <button className="cbtn cbtn-lg cbtn-paper" onClick={() => go(cta.to)}>{cta.label} <span className="arrow" aria-hidden>→</span></button>
-          {!user && <button className="cbtn cbtn-lg cbtn-outline-light" onClick={() => go("/login")}>Log in</button>}
+      <div className="close-c-inner">
+        <div className="close-c-copy">
+          <motion.h2 className="close-c-title" {...up(0)}>
+            Give the team its first task
+          </motion.h2>
+          <motion.p className="close-c-text" {...up(0.08)}>
+            Describe an app in one line. The crew plans it, builds it and tests it, and a few minutes later you open a version that passed.
+          </motion.p>
+          <motion.div className="close-c-links" {...up(0.16)}>
+            <button className="close-c-link" onClick={() => go(user ? cta.to : "/login")}>
+              {user ? "Open the app" : "Have an account? Log in"}
+            </button>
+          </motion.div>
         </div>
+        {/* the moment: a working mini composer. The crew acts out the relay and reacts as you type,
+            and the prompt carries your brief straight into the app */}
+        <motion.div className="close-c-card" {...up(0.12)}>
+          <MascotStage text={brief} />
+          <HeroPrompt id="close-task" onValue={setBrief} />
+          <p className="close-c-note">about 2 minutes a round · free models</p>
+        </motion.div>
       </div>
     </section>
   );
@@ -245,39 +265,51 @@ function Footer() {
   const { user } = useAuth();
   return (
     <footer className="cfoot">
-      <div className="cfoot-top">
-        <div className="cfoot-brand">
-          <CurtainLink href="/" className="cfoot-logo"><Logo size={28} /> Agent Team</CurtainLink>
-          <p>Three AI agents that plan, build and test small web apps. An MCA (AIML) project by Jatin.</p>
+      {/* three columns: brand (1.4fr), Product, Account, as on Campus360 */}
+      <div className="cfoot-grid">
+        <div>
+          <CurtainLink href="/" className="cfoot-logo" aria-label="Agent Team home">
+            <Logo size={26} />
+            <span>
+              Agent <span className="cfoot-accent">Team</span>
+            </span>
+          </CurtainLink>
+          <p className="cfoot-about">Three AI agents that plan, build and test small web apps. An MCA (AIML) project by Jatin.</p>
           <div className="cfoot-tools">
-            <span className="cfoot-label">Theme</span>
-            <ThemePicker direction="up" className="cfoot-tpick" />
+            <div className="cfoot-theme">
+              <span>Theme</span>
+              <ThemePicker direction="up" className="cfoot-tpick" />
+            </div>
             <a className="cfoot-gh" href={REPO} target="_blank" rel="noopener noreferrer" aria-label="Agent Team on GitHub (opens in a new tab)">
-              <GitHubIcon /> GitHub
+              <GitHubIcon size={16} /> GitHub
             </a>
           </div>
         </div>
-        <nav className="cfoot-cols" aria-label="Footer">
-          <div>
-            <p className="cfoot-label">Product</p>
-            <CurtainLink href="/">Home</CurtainLink>
-            {PAGES.map((p) => <CurtainLink key={p.href} href={p.href}>{p.label}</CurtainLink>)}
-          </div>
-          <div>
-            <p className="cfoot-label">Account</p>
+        <nav aria-label="Product">
+          <p className="cfoot-label">Product</p>
+          <ul className="cfoot-list">
+            <li><CurtainLink href="/">Home</CurtainLink></li>
+            {PAGES.map((p) => (
+              <li key={p.href}><CurtainLink href={p.href}>{p.label}</CurtainLink></li>
+            ))}
+          </ul>
+        </nav>
+        <nav aria-label="Account">
+          <p className="cfoot-label">Account</p>
+          <ul className="cfoot-list">
             {user ? (
-              <CurtainLink href="/app">Open the app</CurtainLink>
+              <li><CurtainLink href="/app">Open the app</CurtainLink></li>
             ) : (
               <>
-                <CurtainLink href="/login">Log in</CurtainLink>
-                <CurtainLink href="/register">Create an account</CurtainLink>
+                <li><CurtainLink href="/login">Log in</CurtainLink></li>
+                <li><CurtainLink href="/register">Create an account</CurtainLink></li>
               </>
             )}
-          </div>
+          </ul>
         </nav>
       </div>
       <div className="cfoot-bar">
-        <span>MCA (AIML) · SGT University, Gurugram</span>
+        <span>MCA (AIML) · SGT University</span>
         <span>2026</span>
       </div>
       <p className="cfoot-mark" aria-hidden>Agent Team</p>
@@ -294,6 +326,7 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
     <IntroLoader />
     <Sparks>
     <div className="landing">
+      <LiveGradient className="lg-page" />
       <Nav cta={cta} />
       <main className="subpage">{children}<Close cta={cta} /></main>
       <Footer />
@@ -306,20 +339,8 @@ export function LandingShell({ children }: { children: React.ReactNode }) {
 export function HowItWorks() {
   return (
         <section className="sec" id="how">
-          <SectionHead kicker="How it works" title="One task, four steps, as many rounds as it needs" />
-          <StackCards
-            items={STEPS}
-            render={(s) => (
-              <article className="step">
-                <div className="step-copy">
-                  <p className="mono step-n">{s.n} · {s.who}</p>
-                  <h3 className="display">{s.title}</h3>
-                  <p>{s.text}</p>
-                </div>
-                <div className="step-visual">{s.visual}</div>
-              </article>
-            )}
-          />
+          <SectionHead title="One task, four steps, as many rounds as it needs" />
+          <HowRelay />
         </section>
   );
 }
@@ -328,7 +349,7 @@ export function Features() {
   return (
         <section className="sec-paper grain" id="features">
           <div className="sec">
-            <SectionHead kicker="Features" title="The app, the code and the proof that it works" />
+            <SectionHead title="The app, the code and the proof that it works" />
             <FeatureReel />
           </div>
         </section>
@@ -366,7 +387,7 @@ function StackDiagram() {
 export function BuiltWith() {
   return (
         <section className="sec" id="stack">
-          <SectionHead kicker="Built with" title="Small parts that each do one job" />
+          <SectionHead title="Small parts that each do one job" />
           <StackDiagram />
           <div className="stackgrid">
             {[
@@ -407,6 +428,7 @@ function Page() {
     <IntroLoader />
     <Sparks>
     <div className="landing">
+      <LiveGradient className="lg-page" />
       <Nav cta={cta} />
       <main>
         <Hero cta={cta} />
@@ -427,7 +449,7 @@ function Page() {
         <HowItWorks />
         <Features />
         <section className="sec explore">
-          <SectionHead kicker="Built with" title="See how the team is built" />
+          <SectionHead title="See how the team is built" />
           <CurtainLink href="/built-with" className="ccard explore-card explore-wide">
             <span className="explore-label">Architecture</span>
             <span className="explore-line">Next.js, FastAPI and a LangGraph loop of Planner, Coder and Reviewer on free Gemini and Groq models</span>

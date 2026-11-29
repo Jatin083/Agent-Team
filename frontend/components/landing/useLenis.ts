@@ -25,7 +25,13 @@ export function useLenis() {
     const tick = (time: number) => lenis.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
+    // re-measure whenever the page height changes (sections opening, the diagram loading), so the
+    // scroll limit never lags behind and the page always scrolls to the very bottom
+    // (html and body are fixed at 100% height here, so watch the page content itself)
+    const ro = new ResizeObserver(() => lenis.resize());
+    document.querySelectorAll(".landing, main").forEach((el) => ro.observe(el));
     return () => {
+      ro.disconnect();
       gsap.ticker.remove(tick);
       lenis.destroy();
       ref.current = null;

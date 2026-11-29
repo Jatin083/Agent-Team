@@ -489,3 +489,10 @@
 /* pixelfx success burst over the Reviewer (pixel art: no smoothing) */
 .pixel-burst { image-rendering: pixelated; pointer-events: none; }
 .stage-burst { position: absolute; left: 50%; top: 52px; translate: -50% -78%; z-index: 1; }
+
+/* =================== One moving single-colour background for every app page (Shell.tsx) =================== */
+.lg-prompt.lg-app { position: fixed; inset: 0; z-index: 0; -webkit-mask-image: none; mask-image: none; }
+.shell, .shell .main, main.public, .chat-page.has-glow { background: transparent; }
+.shell, main.public { position: relative; z-index: 1; }
+.shell .sidebar { position: relative; z-index: 2; }
+[data-theme="aurora"] .shell .main { background: transparent; }

@@ -772,3 +772,8 @@ body { background: var(--bg); }
 .tpick-text b { font-size: 14px; font-weight: 500; }
 .tpick-text small { font-size: 12px; color: var(--c-text-3); }
 @media (prefers-reduced-transparency: reduce) { .tpick-menu { background: var(--c-surface); backdrop-filter: none; } }
+
+/* sign-in pages sit on the shared moving background too (see .lg-app in chat.css) */
+.auth { background: transparent; }
+.auth-side { background: transparent; border-right: 1px solid var(--c-line); }
+@media (max-width: 860px) { .auth-side { border-right: 0; border-bottom: 1px solid var(--c-line); } }

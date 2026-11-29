@@ -1,18 +1,17 @@
 "use client";
 
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, MotionValue, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import Mascot from "../Mascot";
 
 /*
- * Features as rounded cards in the style of cuberto.com's "What we do" list: as each card scrolls up into
- * view it darkens from the light surface to ink, opens to show its text, and a small mascot scene on the
- * right acts the feature out. Cards above stay open and dark.
+ * Features as rounded cards that open like cuberto.com's "What we do" list, each with a small mascot
+ * scene on the right that acts the feature out.
  */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-type Feature = { title: string; text: string; Scene: () => React.ReactElement };
+type Feature = { title: string; text: string; file: string; facts: string[]; Scene: () => React.ReactElement };
 
 /* ---------- scenes ---------- */
 
@@ -127,86 +126,150 @@ function AskScene() {
 }
 
 const FEATURES: Feature[] = [
-  { title: "A plan before any code", text: "The Planner turns your one-line brief into steps: which files, what to check, what to test.", Scene: PlanScene },
-  { title: "Code that opens anywhere", text: "The Coder writes a small web app with no build step. It runs in any browser.", Scene: CodeScene },
-  { title: "Tests decide, not the model", text: "The Reviewer checks every file and runs the unit tests. A failing test sends the code back with the reason.", Scene: TestScene },
-  { title: "Live preview next to the chat", text: "The app runs in a sandbox beside the conversation. One click opens it in its own tab.", Scene: PreviewScene },
-  { title: "Ask for more, keep what works", text: "Type a change and the team goes another round, starting from the last version.", Scene: AskScene },
+  { title: "A plan before any code", text: "The Planner turns your one-line brief into steps: which files, what to check, what to test.", file: "plan.md", facts: ["Planner", "4 steps"], Scene: PlanScene },
+  { title: "Code that opens anywhere", text: "The Coder writes a small web app with no build step. It runs in any browser.", file: "logic.js", facts: ["Coder", "no build step"], Scene: CodeScene },
+  { title: "Tests decide, not the model", text: "The Reviewer checks every file and runs the unit tests. A failing test sends the code back with the reason.", file: "test report", facts: ["Reviewer", "node --test"], Scene: TestScene },
+  { title: "Live preview next to the chat", text: "The app runs in a sandbox beside the conversation. One click opens it in its own tab.", file: "localhost · preview", facts: ["sandboxed", "opens in a new tab"], Scene: PreviewScene },
+  { title: "Ask for more, keep what works", text: "Type a change and the team goes another round, starting from the last version.", file: "follow-up", facts: ["full context", "next round"], Scene: AskScene },
 ];
 
-/** Read a colour token from the page, so scroll-driven colours follow the theme. */
-function useToken(name: string, fallback: string) {
-  const [v, setV] = useState(fallback);
+/*
+ * Pinned and scroll-driven, measured from cuberto.com's "What we do" list.
+ * The whole section is one block of fixed length (the page never grows while you scroll). Inside it the
+ * card list moves up with your scroll, and every card's openness follows its own position on screen:
+ * it starts opening when its top reaches 85% of the frame and is fully open at 45%. The colour leads,
+ * the height eases in behind it, and scrolling back reverses it exactly.
+ */
+
+const CLOSED = 136; // px, a collapsed card: title and number only
+const OPEN = 420; // px, an open card
+const GAP = 12;
+
+// Colour stops per theme: waiting (muted) and open (strong), with the text on each
+const STOPS: Record<string, { off: string; on: string; offInk: string; onInk: string }> = {
+  studio: { off: "#ebe7f2", on: "#1e1229", offInk: "#1e1229", onInk: "#f2eff8" },
+  blueprint: { off: "#e2e8f1", on: "#0c1e3a", offInk: "#0c1e3a", onInk: "#ffffff" },
+  night: { off: "#211c29", on: "#ece8f3", offInk: "#ece8f3", onInk: "#131017" },
+  black: { off: "#161616", on: "#f2f2f2", offInk: "#f2f2f2", onInk: "#000000" },
+  aurora: { off: "#20232b", on: "#eceef2", offInk: "#eceef2", onInk: "#0f1014" },
+};
+
+function useThemeName() {
+  const [t, setT] = useState("studio");
   useEffect(() => {
-    const read = () => setV(getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback);
+    const read = () => setT(document.documentElement.dataset.theme || "studio");
     read();
     const mo = new MutationObserver(read);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => mo.disconnect();
-  }, [name, fallback]);
-  return v;
+  }, []);
+  return t;
 }
 
-/*
- * One card. As it scrolls up into view its background goes from the light surface to ink, it grows open
- * to show its text, and the mascot scene on the right fades in and starts playing (as on cuberto.com).
- */
-function FeatureCard({ f, i, colors }: { f: Feature; i: number; colors: { light: string; mid: string; dark: string; ink: string; paper: string } }) {
-  const ref = useRef<HTMLLIElement>(null);
-  const body = useRef<HTMLDivElement>(null);
+/** Blend two #rrggbb colours (t = 0 gives a, 1 gives b). */
+function mix(a: string, b: string, t: number) {
+  const pa = [1, 3, 5].map((k) => parseInt(a.slice(k, k + 2), 16));
+  const pb = [1, 3, 5].map((k) => parseInt(b.slice(k, k + 2), 16));
+  return "#" + pa.map((v, k) => Math.round(v + (pb[k] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+
+type Stops = (typeof STOPS)[string];
+
+function FeatureCard({ f, i, open, colors }: { f: Feature; i: number; open: MotionValue<number>; colors: Stops }) {
   const reduce = useReducedMotion();
-  const [h, setH] = useState(0);
-  const [play, setPlay] = useState(false);
-  // 0 when the card's top enters the bottom of the screen, 1 when it reaches 40% from the top
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.4"] });
-  const p = useTransform(scrollYProgress, (v) => (reduce ? 1 : v));
-  const bg = useTransform(p, [0, 0.55, 1], [colors.light, colors.mid, colors.dark]);
-  const fg = useTransform(p, [0.4, 0.9], [colors.ink, colors.paper]);
-  const height = useTransform(p, [0.35, 1], [0, h]);
-  const sceneOpacity = useTransform(p, [0.6, 1], [0, 1]);
-  const sceneY = useTransform(p, [0.6, 1], [24, 0]);
+  const [playing, setPlaying] = useState(false);
+  const [round, setRound] = useState(0);
+  // colour leads; the height follows a little later (as measured on cuberto.com)
+  const bg = useTransform(open, [0, 0.6, 1], [colors.off, mix(colors.off, colors.on, 0.75), colors.on]);
+  const fg = useTransform(open, [0.3, 0.8], [colors.offInk, colors.onInk]);
+  const height = useTransform(open, (o) => CLOSED + (OPEN - CLOSED) * Math.pow(o, 1.4));
+  const body = useTransform(open, [0.55, 1], [0, 1]);
+  const bodyY = useTransform(open, [0.55, 1], [16, 0]);
+  useMotionValueEvent(open, "change", (o) => setPlaying(o > 0.9));
+  useEffect(() => setPlaying(open.get() > 0.9), [open]);
 
   useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setH(el.scrollHeight));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  // the scene plays once the card is fully open, and resets when it closes again
-  useMotionValueEvent(p, "change", (v) => setPlay(v > 0.92));
-  useEffect(() => setPlay(p.get() > 0.92), [p]);
+    if (!playing || reduce) return;
+    const id = setInterval(() => setRound((n) => n + 1), 6000);
+    return () => clearInterval(id);
+  }, [playing, reduce]);
 
   return (
-    <motion.li ref={ref} className="fcard" style={{ backgroundColor: bg, color: fg }}>
+    <motion.li className="fcard" style={{ height, backgroundColor: bg, color: fg }}>
       <div className="fcard-head">
         <h3 className="fcard-title">{f.title}</h3>
         <span className="fcard-num">{String(i + 1).padStart(2, "0")}</span>
       </div>
-      <motion.div className="fcard-acc" style={{ height }}>
-        <div ref={body} className="fcard-body">
-          <p className="fcard-text">{f.text}</p>
-        </div>
+      <motion.div className="fcard-body" style={{ opacity: body, y: bodyY }}>
+        <p className="fcard-text">{f.text}</p>
+        <p className="fcard-facts">
+          {f.facts.map((x) => (
+            <span key={x}>{x}</span>
+          ))}
+        </p>
       </motion.div>
-      <motion.div className="fcard-visual" style={{ opacity: sceneOpacity, y: sceneY }} aria-hidden>
-        {play && <f.Scene />}
+      <motion.div className="fcard-visual" style={{ opacity: body, y: bodyY }} aria-hidden>
+        <div className="fcard-win">
+          <i />
+          <i />
+          <i />
+          <span>{f.file}</span>
+        </div>
+        <div className="fcard-stage">{playing && <f.Scene key={round} />}</div>
       </motion.div>
     </motion.li>
   );
 }
 
 export default function FeatureReel() {
-  const light = useToken("--c-surface", "#f4f2f8");
-  const ink = useToken("--c-text-1", "#15121a");
-  const paper = useToken("--c-body", "#ffffff");
-  const dark = useToken("--c-brief", "#1e1229");
-  const mid = useToken("--c-text-3", "#8a8496");
-  const colors = { light, mid, dark, ink, paper };
+  const theme = useThemeName();
+  const colors = STOPS[theme] ?? STOPS.studio;
+  const track = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const n = FEATURES.length;
+  // one openness value per card (0 waiting, 1 open)
+  const o0 = useMotionValue(1);
+  const o1 = useMotionValue(0);
+  const o2 = useMotionValue(0);
+  const o3 = useMotionValue(0);
+  const o4 = useMotionValue(0);
+  const opens = [o0, o1, o2, o3, o4];
+  const [frameH, setFrameH] = useState(800);
+
+  const { scrollYProgress } = useScroll({ target: track, offset: ["start 80px", "end end"] });
+  // the list moves up by exactly enough for the last card to end fully open near the top
+  const full = n * OPEN + (n - 1) * GAP;
+  const y = useTransform(scrollYProgress, (p) => -Math.max(0, full - frameH + 24) * p);
+
+  // each card opens by where its top sits in the frame: 85% of the frame height closed, 45% open.
+  // Worked out from the layout itself (list offset plus the heights above), so it never lags a frame.
+  const place = (offset: number) => {
+    let top = offset;
+    for (let i = 0; i < n; i++) {
+      const o = Math.min(1, Math.max(0, (0.85 * frameH - top) / (0.4 * frameH)));
+      opens[i].set(o);
+      top += CLOSED + (OPEN - CLOSED) * Math.pow(o, 1.4) + GAP;
+    }
+  };
+  useMotionValueEvent(y, "change", place);
+  useEffect(() => place(y.get()));
+  useEffect(() => {
+    const fr = frame.current;
+    if (!fr) return;
+    const ro = new ResizeObserver(() => setFrameH(fr.clientHeight));
+    ro.observe(fr);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <ol className="fcards">
-      {FEATURES.map((f, i) => (
-        <FeatureCard key={f.title} f={f} i={i} colors={colors} />
-      ))}
-    </ol>
+    <div ref={track} className="fpin-track" style={{ height: `calc(${n} * 45vh + 100vh)` }}>
+      <div ref={frame} className="fpin-frame">
+        <motion.ol className="fcards" style={{ y }}>
+          {FEATURES.map((f, i) => (
+            <FeatureCard key={`${theme}-${f.title}`} f={f} i={i} open={opens[i]} colors={colors} />
+          ))}
+        </motion.ol>
+      </div>
+    </div>
   );
 }

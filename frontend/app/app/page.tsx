@@ -7,7 +7,6 @@ import { useAuth } from "@/components/AuthProvider";
 import Composer from "@/components/Composer";
 import TopBar from "@/components/TopBar";
 import MascotStage from "@/components/MascotStage";
-import LiveGradient from "@/components/landing/LiveGradient";
 
 const IDEAS = [
   "Build a todo app with filters",
@@ -38,7 +37,6 @@ export default function Home() {
 
   return (
     <div className="chat-page has-glow">
-      <LiveGradient className="lg-prompt" intensity={1.3} />
       <TopBar />
       <div className="brief has-stage">
         <h1 className="brief-title">What are we building, {user?.name.split(" ")[0]}?</h1>

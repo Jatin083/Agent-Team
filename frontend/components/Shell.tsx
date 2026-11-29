@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthProvider";
 import Sidebar from "./Sidebar";
 import ToastProvider from "./Toast";
+import LiveGradient from "@/components/landing/LiveGradient";
 
 /** Desktop sidebar can collapse to give the conversation the whole width (remembered). */
 const SidebarContext = createContext<{ collapsed: boolean; toggle: () => void }>({ collapsed: false, toggle: () => {} });
@@ -34,9 +35,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   // The landing page and its info pages have their own layout (nav + footer), never the app sidebar.
   if (["/", "/how-it-works", "/features", "/built-with"].includes(pathname)) return <>{children}</>;
-  if (!user) return <main className="public">{children}</main>;
+  // every app page shares one background: a soft single-colour gradient that drifts and follows the pointer
+  const bg = <LiveGradient className="lg-prompt lg-app" intensity={1.3} />;
+  if (!user)
+    return (
+      <>
+        {bg}
+        <main className="public">{children}</main>
+      </>
+    );
   return (
     <ToastProvider>
+      {bg}
       <SidebarContext.Provider value={{ collapsed, toggle }}>
         <div className={`shell ${collapsed ? "is-collapsed" : ""}`}>
           <Sidebar />
