@@ -38,7 +38,7 @@ export default function Home() {
 
   return (
     <div className="chat-page has-glow">
-      <LiveGradient className="lg-prompt" intensity={0.6} />
+      <LiveGradient className="lg-prompt" intensity={1.3} />
       <TopBar />
       <div className="brief has-stage">
         <h1 className="brief-title">What are we building, {user?.name.split(" ")[0]}?</h1>

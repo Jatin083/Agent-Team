@@ -32,7 +32,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       return !c;
     });
 
-  if (pathname === "/") return <>{children}</>; // landing page has its own layout
+  // The landing page and its info pages have their own layout (nav + footer), never the app sidebar.
+  if (["/", "/how-it-works", "/features", "/built-with"].includes(pathname)) return <>{children}</>;
   if (!user) return <main className="public">{children}</main>;
   return (
     <ToastProvider>

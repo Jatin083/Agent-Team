@@ -301,7 +301,7 @@
 
 /* home: a brief, left aligned like a work order */
 .brief { flex: 1; overflow-y: auto; width: 100%; max-width: 720px; margin: 0 auto; padding: 9vh 24px 48px; display: grid; align-content: start; gap: 16px; }
-.brief-title { margin: 0; font-size: clamp(30px, 3.6vw, 40px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.brief-title { margin: 0; font-size: clamp(30px, 3.6vw, 40px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; }
 .brief-sub { margin: -4px 0 8px; color: var(--c-text-2); max-width: 60ch; font-size: 15px; line-height: 1.5; }
 .cmp-head { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--c-text-2); }
 .cmp-head .crew i { box-shadow: 0 0 0 2px var(--c-card); }
@@ -400,7 +400,7 @@
 .stage-bubble::after {
   content: ""; position: absolute; top: 100%; left: 50%; translate: -50% 0; border: 6px solid transparent; border-top-color: var(--c-brief); border-bottom: 0;
 }
-.stage-bubble span { display: block; }
+.stage-bubble .tw { white-space: inherit; }
 @media (max-width: 640px) { .stage { padding-top: 48px; } .stage-bubble { font-size: 12px; white-space: normal; width: max-content; max-width: 160px; text-align: center; } }
 .stage { position: relative; }
 .stage .m-pupils { translate: var(--lx, 0) var(--ly, 0); }
@@ -422,8 +422,8 @@
 /* =================== Prompt page: soft moving gradient =================== */
 .chat-page.has-glow { position: relative; isolation: isolate; overflow: hidden; }
 .lg-prompt { --grad: #8b6cff; position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 46%, #000 30%, transparent 78%);
-  mask-image: radial-gradient(ellipse 70% 62% at 50% 46%, #000 30%, transparent 78%); }
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 35%, transparent 85%);
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 35%, transparent 85%); }
 [data-theme="blueprint"] .lg-prompt { --grad: #3b6cf0; }
 [data-theme="night"] .lg-prompt { --grad: #8b6cff; }
 [data-theme="black"] .lg-prompt { --grad: #ffffff; }
@@ -436,3 +436,56 @@
 @keyframes lg-drift-c { 0% { transform: translate(0, 0) scale(0.95); } 100% { transform: translate(-12%, -6%) scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .lg-prompt .lg-blob span { animation: none !important; } }
 .has-glow .brief { background: transparent; }
+.stage-body { transform-origin: 50% 100%; will-change: transform; }
+.stage .m-idle .m-eyes { animation-duration: var(--blink, 4.2s); animation-delay: var(--blink-delay, 0s); }
+.tw { display: grid; }
+.tw > span { grid-area: 1 / 1; }
+.tw-size { visibility: hidden; }
+
+/* =================== Aurora theme extras =================== */
+[data-theme="aurora"] .shell .main { background: var(--c-body); }
+[data-theme="aurora"] .shell .sidebar { border-right: 1px solid var(--c-line); }
+/* unslop polish: no gradient text, gradient borders or glows. The moving background glow is the one signature. */
+[data-theme="aurora"] .cmp {
+  background: var(--c-surface); border: 1px solid var(--c-line-strong);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -24px rgb(0 0 0 / 0.7);
+}
+[data-theme="aurora"] .cmp:focus-within { border-color: color-mix(in srgb, var(--c-accent) 55%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-accent) 14%, transparent), 0 16px 40px -24px rgb(0 0 0 / 0.7); }
+[data-theme="aurora"] .cmp-rounds { background: rgb(255 255 255 / 0.05); }
+[data-theme="aurora"] .cmp-rounds button.on { background: rgb(255 255 255 / 0.1); color: var(--c-text-1); box-shadow: inset 0 0 0 1px var(--c-line-strong); }
+/* dark theme primary: off-white with dark text */
+[data-theme="aurora"] .cmp-send.has-label:not(:disabled) { background: #eceef2; color: #0f1014; }
+[data-theme="aurora"] .cmp-send.has-label:not(:disabled):hover { background: #ffffff; }
+[data-theme="aurora"] .idea { border-style: solid; border-color: var(--c-line-strong); background: rgb(255 255 255 / 0.03); color: var(--c-text-1); }
+[data-theme="aurora"] .idea:hover { background: rgb(255 255 255 / 0.08); }
+[data-theme="aurora"] .stage-bubble { background: rgb(58 62 72 / 0.9); border: 1px solid rgb(255 255 255 / 0.16); backdrop-filter: blur(8px); }
+[data-theme="aurora"] .stage-bubble::after { border-top-color: rgb(58 62 72 / 0.9); }
+/* glossy, lit agents: a soft highlight on top and a real shadow below */
+[data-theme="aurora"] .stage-body { position: relative; filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.55)); }
+[data-theme="aurora"] .stage-body::after {
+  content: ""; position: absolute; inset: 10% 20% 42% 16%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.6), transparent 62%); mix-blend-mode: soft-light;
+}
+[data-theme="aurora"] .stage-shadow { background: rgb(0 0 0 / 0.55); }
+
+/* =================== Prompt page: moving multi-colour background, every theme =================== */
+/* one colour per theme; the four blobs are lighter and darker tones of it */
+.lg-prompt { --g: #8b6cff; --g-op: 0.3; }
+[data-theme="blueprint"] .lg-prompt { --g: #3b6cf0; --g-op: 0.26; }
+[data-theme="night"] .lg-prompt { --g: #8b6cff; --g-op: 0.22; }
+[data-theme="black"] .lg-prompt { --g: #ffffff; --g-op: 0.12; }
+[data-theme="aurora"] .lg-prompt { --g: #7c5cff; --g-op: 0.2; }
+.lg-prompt { --g1: var(--g); --g2: color-mix(in srgb, var(--g) 55%, white); --g3: color-mix(in srgb, var(--g) 70%, black); --g4: color-mix(in srgb, var(--g) 40%, white); }
+.lg-prompt .lg-blob span { opacity: var(--g-op) !important; filter: blur(70px) !important; }
+.lg-prompt .lg-blob:nth-child(1) span { background: var(--g1) !important; animation: pg-orbit-a 16s ease-in-out infinite alternate !important; }
+.lg-prompt .lg-blob:nth-child(2) span { background: var(--g2) !important; animation: pg-orbit-b 19s ease-in-out infinite alternate !important; }
+.lg-prompt .lg-blob:nth-child(3) span { background: var(--g3) !important; animation: pg-orbit-c 14s ease-in-out infinite alternate !important; }
+.lg-prompt .lg-blob:nth-child(4) span { background: var(--g4) !important; animation: pg-orbit-d 21s ease-in-out infinite alternate !important; }
+@keyframes pg-orbit-a { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-22%, 18%) scale(1.15); } 100% { transform: translate(12%, 28%) scale(0.95); } }
+@keyframes pg-orbit-b { 0% { transform: translate(0, 0) scale(1.05); } 50% { transform: translate(24%, -16%) scale(0.9); } 100% { transform: translate(-18%, -26%) scale(1.12); } }
+@keyframes pg-orbit-c { 0% { transform: translate(0, 0) scale(0.95); } 50% { transform: translate(28%, -10%) scale(1.15); } 100% { transform: translate(40%, 14%) scale(1); } }
+@keyframes pg-orbit-d { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(30%, 22%) scale(1.1); } 100% { transform: translate(10%, -20%) scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .lg-prompt .lg-blob span { animation: none !important; } }
+/* pixelfx success burst over the Reviewer (pixel art: no smoothing) */
+.pixel-burst { image-rendering: pixelated; pointer-events: none; }
+.stage-burst { position: absolute; left: 50%; top: 52px; translate: -50% -78%; z-index: 1; }

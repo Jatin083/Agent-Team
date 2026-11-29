@@ -119,7 +119,9 @@ def _start(*args) -> None:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "provider": config.LLM_PROVIDER, "max_iter": config.MAX_ITER}
+    # Short label of who runs each agent, e.g. "gemini + groq".
+    firsts = [(config.ROLE_LLMS[r] or config.LLM_PROVIDER).split(",")[0].split(":")[0].strip() for r in config.ROLE_LLMS]
+    return {"status": "ok", "provider": " + ".join(dict.fromkeys(firsts)), "max_iter": config.MAX_ITER}
 
 
 @app.post("/api/tasks", status_code=201)
@@ -161,8 +163,10 @@ def cancel_task(task_id: int, user: dict = Depends(current_user)):
     data = _own_task(task_id, user)
     if data["task"]["status"] in db.FINISHED:
         raise HTTPException(409, "This task is not running")
+    # Stop at once: mark the task stopped now; the running model call's answer is thrown away when it arrives.
     request_cancel(task_id)
-    db.add_event(task_id, "system", "Stopping after the current step...")
+    db.set_status(task_id, "cancelled")
+    db.add_event(task_id, "system", "Stopped by the user.")
     return {"id": task_id}
 
 

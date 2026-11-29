@@ -14,7 +14,7 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 const PUBLIC_PATHS = ["/login", "/register"];
-const OPEN_PATHS = ["/"];
+const OPEN_PATHS = ["/", "/how-it-works", "/features", "/built-with"];
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

@@ -21,7 +21,27 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "mock").strip().lower()
 
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-5")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
+# FreeLLMAPI: a local router that pools free-tier providers behind one OpenAI-compatible /v1 endpoint.
+FREELLMAPI_URL = os.getenv("FREELLMAPI_URL", "http://localhost:3005/v1")
+FREELLMAPI_KEY = os.getenv("FREELLMAPI_KEY", "")
+FREELLMAPI_MODEL = os.getenv("FREELLMAPI_MODEL", "auto:smart")
+FREELLMAPI_MAX_TOKENS = int(os.getenv("FREELLMAPI_MAX_TOKENS", "16000"))
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
+# Free OpenAI-compatible providers. Add a key to turn one on.
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+CEREBRAS_API_KEY = os.getenv("CEREBRAS_API_KEY", "")
+CEREBRAS_MODEL = os.getenv("CEREBRAS_MODEL", "gpt-oss-120b")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-oss-120b:free")
+
+# Per-agent model chains: "provider[:model], provider[:model], ...". The first one that answers wins;
+# a busy or rate-limited model hands the call to the next. Empty means LLM_PROVIDER.
+ROLE_LLMS = {
+    role: os.getenv(f"{role.upper()}_LLM", "").strip()
+    for role in ("planner", "coder", "reviewer")
+}
 
 # Orchestration
 MAX_ITER = int(os.getenv("MAX_ITER", "3"))

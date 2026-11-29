@@ -1,4 +1,4 @@
-"""LLM providers: Anthropic (Claude), OpenAI, Gemini, and an offline mock.
+"""LLM providers: Anthropic (Claude), OpenAI, Gemini, FreeLLMAPI (free-tier router), and an offline mock.
 
 Every provider exposes `complete(system, prompt, role=..., context=...) -> str`.
 Real providers only use `system` and `prompt`; the mock also reads `role` and
@@ -64,27 +64,98 @@ class OpenAILLM:
         return response.output_text
 
 
+class OpenAICompatLLM:
+    """Any OpenAI-compatible Chat Completions endpoint: Groq, Cerebras, OpenRouter, or the FreeLLMAPI router
+    (github.com/tashfeenahmed/freellmapi)."""
+
+    def __init__(self, name: str, base_url: str, key: str, model: str, key_name: str) -> None:
+        import openai
+
+        if not key:
+            raise LLMError(f"{key_name} is empty in backend/.env.")
+        self.name = name
+        self._openai = openai
+        self.client = openai.OpenAI(base_url=base_url, api_key=key, timeout=300)
+        self.model = model
+
+    def complete(self, system: str, prompt: str, role: str = "", **_: object) -> str:
+        args: dict = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "max_completion_tokens": config.FREELLMAPI_MAX_TOKENS,
+        }
+        if role == "reviewer":
+            # The Reviewer answers with one small JSON object; JSON mode keeps it valid.
+            args["response_format"] = {"type": "json_object"}
+        if "gpt-oss" in self.model:
+            args["reasoning_effort"] = "low"  # leave the token budget for the code, not the thinking
+        if role in ("planner", "reviewer"):
+            args["max_completion_tokens"] = min(config.FREELLMAPI_MAX_TOKENS, 3000)  # short answers
+        for attempt in range(4):
+            try:
+                response = self.client.chat.completions.create(**args)
+                break
+            except self._openai.RateLimitError as exc:
+                # Free tiers allow few tokens per minute: wait as long as the provider asks, then retry.
+                if attempt == 3:
+                    raise LLMError(f"Rate limit: {exc}") from exc
+                wait = re.search(r"try again in ([\d.]+)s", str(exc))
+                time.sleep(min(float(wait.group(1)) + 1 if wait else 20, 65))
+            except self._openai.OpenAIError as exc:
+                raise LLMError(f"Model API error: {exc}") from exc
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise LLMError("The model ran out of output tokens before finishing. Raise FREELLMAPI_MAX_TOKENS or ask for a smaller app.")
+        return choice.message.content or ""
+
+
 class GeminiLLM:
     name = "gemini"
 
-    def __init__(self) -> None:
+    def __init__(self, model: str | None = None) -> None:
         from google import genai
         from google.genai import types
 
         self._types = types
         self.client = genai.Client()  # reads GEMINI_API_KEY / GOOGLE_API_KEY
-        self.model = config.GEMINI_MODEL
+        self.model = model or config.GEMINI_MODEL
 
     def complete(self, system: str, prompt: str, **_: object) -> str:
-        try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=self._types.GenerateContentConfig(system_instruction=system),
-            )
-        except Exception as exc:  # google-genai raises several error types
-            raise LLMError(f"Gemini API error: {exc}") from exc
+        cfg = self._types.GenerateContentConfig(system_instruction=system, max_output_tokens=60000)
+        for attempt in range(3):
+            try:
+                response = self.client.models.generate_content(model=self.model, contents=prompt, config=cfg)
+                break
+            except Exception as exc:  # google-genai raises several error types
+                busy = any(code in str(exc) for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+                if not busy or attempt == 2:
+                    raise LLMError(f"Gemini API error: {exc}") from exc
+                time.sleep(8 * (attempt + 1))
+        if str(getattr(response.candidates[0], "finish_reason", "")).endswith("MAX_TOKENS"):
+            raise LLMError("Gemini ran out of output tokens before finishing.")
         return response.text or ""
+
+
+class FallbackLLM:
+    """Tries each model in order; a model that fails (busy, rate-limited, down) hands the call to the next."""
+
+    def __init__(self, chain: list) -> None:
+        self.chain = chain
+        self.name = chain[0].name
+        self.model = chain[0].model
+
+    @property
+    def label(self) -> str:
+        return " > ".join(f"{m.name}:{m.model}" for m in self.chain)
+
+    def complete(self, system: str, prompt: str, **kwargs: object) -> str:
+        errors = []
+        for llm in self.chain:
+            try:
+                return llm.complete(system, prompt, **kwargs)
+            except LLMError as exc:
+                errors.append(f"{llm.name}:{llm.model}: {str(exc)[:160]}")
+        raise LLMError("Every model in the chain failed. " + " | ".join(errors))
 
 
 from app.mock_templates import TEMPLATES, pick_template  # noqa: E402
@@ -163,12 +234,46 @@ class MockLLM:
         return json.dumps({"passed": False, "feedback": f"Bug: {tpl['bug']}{detail} Fix: {tpl['fix']}"})
 
 
-def get_llm():
-    provider = config.LLM_PROVIDER
+def _make(provider: str, model: str = ""):
+    """One provider; `model` overrides that provider's default model."""
     if provider in ("anthropic", "claude"):
         return AnthropicLLM()
     if provider == "openai":
         return OpenAILLM()
     if provider in ("gemini", "google"):
-        return GeminiLLM()
+        return GeminiLLM(model or None)
+    if provider == "groq":
+        return OpenAICompatLLM("groq", "https://api.groq.com/openai/v1", config.GROQ_API_KEY,
+                               model or config.GROQ_MODEL, "GROQ_API_KEY")
+    if provider == "cerebras":
+        return OpenAICompatLLM("cerebras", "https://api.cerebras.ai/v1", config.CEREBRAS_API_KEY,
+                               model or config.CEREBRAS_MODEL, "CEREBRAS_API_KEY")
+    if provider == "openrouter":
+        return OpenAICompatLLM("openrouter", "https://openrouter.ai/api/v1", config.OPENROUTER_API_KEY,
+                               model or config.OPENROUTER_MODEL, "OPENROUTER_API_KEY")
+    if provider in ("freellmapi", "free"):
+        return OpenAICompatLLM("freellmapi", config.FREELLMAPI_URL, config.FREELLMAPI_KEY,
+                               model or config.FREELLMAPI_MODEL, "FREELLMAPI_KEY")
     return MockLLM()
+
+
+def get_llm(role: str = ""):
+    """The model for one agent. PLANNER_LLM / CODER_LLM / REVIEWER_LLM can name a chain such as
+    "gemini:gemini-3.6-flash, groq"; models without a key are skipped. Default: LLM_PROVIDER."""
+    spec = config.ROLE_LLMS.get(role) or config.LLM_PROVIDER
+    chain, problems = [], []
+    for item in (s.strip() for s in spec.split(",")):
+        if not item:
+            continue
+        provider, _, model = item.partition(":")
+        try:
+            chain.append(_make(provider.strip().lower(), model.strip()))
+        except LLMError as exc:  # no key for this one: skip it
+            problems.append(str(exc))
+    if not chain:
+        raise LLMError("No usable model for the " + (role or "team") + ". " + " ".join(problems))
+    return chain[0] if len(chain) == 1 else FallbackLLM(chain)
+
+
+def describe(llm) -> str:
+    return getattr(llm, "label", None) or f"{llm.name}:{llm.model}"

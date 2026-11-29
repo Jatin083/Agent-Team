@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { FADE, SPRING_FAST } from "@/lib/motion";
 import { CheckIcon, SunMoonIcon } from "./Icons";
 
-export type Theme = "studio" | "blueprint" | "night" | "black";
+export type Theme = "studio" | "blueprint" | "night" | "black" | "aurora";
 
 export const THEMES: { id: Theme; name: string; note: string; swatch: [string, string, string] }[] = [
   { id: "studio", name: "Studio", note: "Lilac paper, lime", swatch: ["#f2eff8", "#c8f135", "#6b3fe0"] },
   { id: "blueprint", name: "Blueprint", note: "Drafting white, cobalt", swatch: ["#eef2f7", "#1d4ed8", "#0c1e3a"] },
   { id: "night", name: "Night", note: "Plum dark, lime", swatch: ["#131017", "#c8f135", "#8b6cff"] },
   { id: "black", name: "Black", note: "Pure black, white", swatch: ["#000000", "#ffffff", "#2dd4a7"] },
+  { id: "aurora", name: "Aurora", note: "Charcoal, violet-mint glow", swatch: ["#16181d", "#b9a6ff", "#8ff0cf"] },
 ];
 
 /** The active theme, remembered in the browser. Studio is the default and needs no attribute. */

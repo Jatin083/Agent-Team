@@ -1,0 +1,88 @@
+{
+  "nextjs": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/nextjs_icon_dark.svg",
+    "file": "nextjs.svg",
+    "bytes": 1091
+  },
+  "react": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/react_light.svg",
+    "file": "react.svg",
+    "bytes": 6534,
+    "dark_file": "react_dark.svg",
+    "dark_url": "https://svgl.app/library/react_dark.svg"
+  },
+  "fastapi": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/fastapi.svg",
+    "file": "fastapi.svg",
+    "bytes": 280
+  },
+  "langchain": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/langchain-logo.svg",
+    "file": "langchain.svg",
+    "bytes": 491
+  },
+  "sqlite": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/sqlite.svg",
+    "file": "sqlite.svg",
+    "bytes": 3646
+  },
+  "gemini": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/gemini.svg",
+    "file": "gemini.svg",
+    "bytes": 3704
+  },
+  "groq": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/groq.svg",
+    "file": "groq.svg",
+    "bytes": 1180
+  },
+  "node": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/nodejs.svg",
+    "file": "node.svg",
+    "bytes": 2491
+  },
+  "docker": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/docker.svg",
+    "file": "docker.svg",
+    "bytes": 1488
+  },
+  "python": {
+    "source": "svgl",
+    "url": "https://svgl.app/library/python.svg",
+    "file": "python.svg",
+    "bytes": 1126
+  },
+  "planner": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/list-checks.svg",
+    "file": "planner.svg",
+    "bytes": 415
+  },
+  "coder": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/code-xml.svg",
+    "file": "coder.svg",
+    "bytes": 370
+  },
+  "reviewer": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/shield-check.svg",
+    "file": "reviewer.svg",
+    "bytes": 495
+  },
+  "preview": {
+    "source": "lucide",
+    "url": "https://cdn.jsdelivr.net/npm/lucide-static/icons/app-window.svg",
+    "file": "preview.svg",
+    "bytes": 407
+  }
+}

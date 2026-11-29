@@ -4,6 +4,7 @@ import {
   AnimatePresence,
   motion,
   MotionValue,
+  useAnimate,
   useMotionValue,
   useReducedMotion,
   useSpring,
@@ -11,71 +12,114 @@ import {
 } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Mascot, { MascotAgent, Mood } from "@/components/Mascot";
+import PixelBurst from "@/components/PixelBurst";
 
 /*
  * The crew standing above the prompt box.
- *  - Box empty: they act out the real pipeline on a loop. The Planner hands a plan to the Coder,
- *    the Coder types (code bits fly up), hands a file to the Reviewer, a check pops, everyone cheers.
- *  - Typing: every letter you type floats up into the Planner, who takes notes; eyes look down at the box.
+ *  - Box empty: they act out the real pipeline on a loop. The Planner crouches and throws a plan to the Coder,
+ *    who squashes as it lands, types (code bits fly out), throws a file to the Reviewer, a check pops,
+ *    and they cheer one after another.
+ *  - Typing: every letter you type floats up into the Planner, who nods as each one lands.
  *  - Long brief: the whole crew is ready.
- * Eyes follow the pointer the whole time.
+ * Eyes follow the pointer; when the pointer rests, they watch whoever is talking or catching.
  */
 
 const AGENTS: MascotAgent[] = ["planner", "coder", "reviewer"];
 type Moods = Record<MascotAgent, Mood>;
+type Action = "throw" | "catch" | "nod" | "cheer";
+type Pulse = { action: Action; n: number } | null;
 
-type Step = { ms: number; speaker: MascotAgent; line: string; moods: Moods; token?: "plan" | "file"; sparks?: boolean; check?: boolean };
+type Step = {
+  ms: number;
+  speaker: MascotAgent;
+  line: string;
+  moods: Moods;
+  token?: "plan" | "file";
+  sparks?: boolean;
+  check?: boolean;
+};
 
 const RELAY: Step[] = [
-  { ms: 1500, speaker: "planner", line: "Let me plan it.", moods: { planner: "work", coder: "idle", reviewer: "idle" } },
-  { ms: 800, speaker: "planner", line: "Here's the plan!", moods: { planner: "happy", coder: "idle", reviewer: "idle" }, token: "plan" },
-  { ms: 1900, speaker: "coder", line: "Writing the files…", moods: { planner: "idle", coder: "work", reviewer: "idle" }, sparks: true },
-  { ms: 800, speaker: "coder", line: "Over to you!", moods: { planner: "idle", coder: "happy", reviewer: "idle" }, token: "file" },
-  { ms: 1500, speaker: "reviewer", line: "Running the tests…", moods: { planner: "idle", coder: "idle", reviewer: "work" } },
-  { ms: 1900, speaker: "reviewer", line: "All tests pass.", moods: { planner: "happy", coder: "happy", reviewer: "happy" }, check: true },
+  { ms: 1600, speaker: "planner", line: "Let me plan it.", moods: { planner: "work", coder: "idle", reviewer: "idle" } },
+  { ms: 900, speaker: "planner", line: "Here's the plan", moods: { planner: "happy", coder: "idle", reviewer: "idle" }, token: "plan" },
+  { ms: 2000, speaker: "coder", line: "Writing the files…", moods: { planner: "idle", coder: "work", reviewer: "idle" }, sparks: true },
+  { ms: 900, speaker: "coder", line: "Over to you", moods: { planner: "idle", coder: "happy", reviewer: "idle" }, token: "file" },
+  { ms: 1600, speaker: "reviewer", line: "Running the tests…", moods: { planner: "idle", coder: "idle", reviewer: "work" } },
+  { ms: 2300, speaker: "reviewer", line: "All tests pass", moods: { planner: "happy", coder: "happy", reviewer: "happy" }, check: true },
 ];
 
-type Glyph = { id: number; ch: string; x: number };
+const THROW_MS = 260; // crouch before the token leaves
+const FLIGHT_MS = 700;
+
+// squash and stretch, all from the feet (transform-origin is the bottom)
+const MOVES: Record<Action, { keyframes: Record<string, number[]>; duration: number }> = {
+  throw: { keyframes: { scaleY: [1, 0.8, 1.14, 1], scaleX: [1, 1.12, 0.92, 1], y: [0, 2, -10, 0] }, duration: 0.6 },
+  catch: { keyframes: { scaleY: [1, 0.76, 1.08, 1], scaleX: [1, 1.2, 0.95, 1], y: [0, 3, -2, 0] }, duration: 0.45 },
+  nod: { keyframes: { scaleY: [1, 0.92, 1], y: [0, 2, 0] }, duration: 0.22 },
+  cheer: { keyframes: { y: [0, -24, 0, -8, 0], scaleY: [1, 1.12, 0.86, 1.04, 1], scaleX: [1, 0.92, 1.12, 0.98, 1], rotate: [0, -10, 6, 0, 0] }, duration: 0.95 },
+};
+
+function Typewriter({ text }: { text: string }) {
+  const reduce = useReducedMotion();
+  const [n, setN] = useState(reduce ? text.length : 0);
+  useEffect(() => {
+    if (reduce) return setN(text.length);
+    setN(0);
+    const id = window.setInterval(() => setN((v) => (v >= text.length ? v : v + 1)), 26);
+    return () => window.clearInterval(id);
+  }, [text, reduce]);
+  return (
+    <span className="tw">
+      <span className="tw-size" aria-hidden>{text}</span>
+      <span className="tw-text">{text.slice(0, n)}</span>
+    </span>
+  );
+}
 
 function Member({
-  agent, mood, speaking, line, lookDown, pointer, register, overlay,
+  agent, index, mood, speaking, line, lookDown, gaze, pointer, pointerIdle, pulse, register, overlay,
 }: {
   agent: MascotAgent;
+  index: number;
   mood: Mood;
   speaking: boolean;
   line: string;
   lookDown: boolean;
+  gaze: MascotAgent | null; // who to watch when the pointer rests
   pointer: { x: MotionValue<number>; y: MotionValue<number> };
+  pointerIdle: boolean;
+  pulse: Pulse;
   register: (agent: MascotAgent, el: HTMLDivElement | null) => void;
   overlay?: React.ReactNode;
 }) {
   const reduce = useReducedMotion();
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [body, animate] = useAnimate();
   const lx = useSpring(0, { stiffness: 260, damping: 20 });
   const ly = useSpring(0, { stiffness: 260, damping: 20 });
   const tilt = useSpring(0, { stiffness: 160, damping: 14 });
   const lxPx = useTransform(lx, (v) => `${v}px`);
   const lyPx = useTransform(ly, (v) => `${v}px`);
 
+  // where the eyes look
   useEffect(() => {
     if (reduce) return;
     const update = () => {
+      if (lookDown) {
+        lx.set(0); ly.set(2.2); tilt.set(0);
+        return;
+      }
+      if (pointerIdle || pointer.x.get() < -1000) {
+        const target = gaze ? AGENTS.indexOf(gaze) : index;
+        const dir = Math.sign(target - index);
+        lx.set(dir * 2.6); ly.set(dir === 0 ? 0.6 : 0.2); tilt.set(dir * 4);
+        return;
+      }
       const el = ref.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      if (lookDown) {
-        lx.set(0);
-        ly.set(2.2);
-        tilt.set(0);
-        return;
-      }
-      const px = pointer.x.get();
-      const py = pointer.y.get();
-      if (px < -1000) return; // pointer not seen yet
-      const dx = px - cx;
-      const dy = py - cy;
+      const dx = pointer.x.get() - (r.left + r.width / 2);
+      const dy = pointer.y.get() - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy) || 1;
       const reach = Math.min(1, d / 140);
       lx.set((dx / d) * 2.6 * reach);
@@ -86,12 +130,20 @@ function Member({
     const a = pointer.x.on("change", update);
     const b = pointer.y.on("change", update);
     return () => { a(); b(); };
-  }, [lookDown, pointer, lx, ly, tilt, reduce]);
+  }, [lookDown, gaze, pointerIdle, pointer, index, lx, ly, tilt, reduce]);
+
+  // one-shot body moves
+  useEffect(() => {
+    if (!pulse || reduce || !body.current) return;
+    const m = MOVES[pulse.action];
+    animate(body.current, m.keyframes, { duration: m.duration, ease: "easeOut" });
+  }, [pulse, reduce, animate, body]);
 
   return (
     <div
       ref={(el) => { ref.current = el; register(agent, el); }}
       className={`stage-member${speaking ? " is-speaking" : ""}`}
+      style={{ ["--blink" as string]: `${3.6 + index * 1.3}s`, ["--blink-delay" as string]: `${index * 0.9}s` }}
     >
       <AnimatePresence>
         {speaking && (
@@ -102,19 +154,9 @@ function Member({
             initial={{ opacity: 0, y: 6, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.92 }}
-            transition={{ type: "spring", stiffness: 500, damping: 34 }}
+            transition={{ type: "spring", stiffness: 480, damping: 34 }}
           >
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.span
-                key={line}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.15 }}
-              >
-                {line}
-              </motion.span>
-            </AnimatePresence>
+            <Typewriter text={line} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -123,12 +165,8 @@ function Member({
 
       <motion.div
         className="stage-float"
-        animate={reduce ? undefined : mood === "happy" ? { y: [0, -14, 0, -6, 0] } : { y: [0, -4, 0] }}
-        transition={
-          mood === "happy"
-            ? { duration: 0.75, ease: "easeOut" }
-            : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
-        }
+        animate={reduce ? undefined : { y: [0, -4, 0] }}
+        transition={{ duration: 2.6 + index * 0.35, repeat: Infinity, ease: "easeInOut", delay: index * 0.4 }}
       >
         <motion.div
           style={{ rotate: tilt, ["--lx" as string]: lxPx, ["--ly" as string]: lyPx }}
@@ -136,7 +174,9 @@ function Member({
           whileTap={reduce ? undefined : { scale: 0.9, rotate: -8 }}
           transition={{ type: "spring", stiffness: 500, damping: 14 }}
         >
-          <Mascot agent={agent} mood={mood} size={60} title={agent[0].toUpperCase() + agent.slice(1)} />
+          <div ref={body} className="stage-body">
+            <Mascot agent={agent} mood={mood} size={60} title={agent[0].toUpperCase() + agent.slice(1)} />
+          </div>
         </motion.div>
       </motion.div>
       <span className="stage-shadow" aria-hidden />
@@ -165,7 +205,10 @@ function Sparks() {
 }
 
 function Check() {
+  const [play] = useState(() => Date.now()); // one burst each time the check appears
   return (
+    <>
+    <PixelBurst play={play} scale={1.5} className="stage-burst" />
     <motion.span
       className="stage-check"
       aria-hidden
@@ -176,25 +219,39 @@ function Check() {
     >
       <svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </motion.span>
+    </>
   );
 }
 
+type Glyph = { id: number; ch: string; x: number };
+
 export default function MascotStage({ text }: { text: string }) {
   const reduce = useReducedMotion();
-  const stageRef = useRef<HTMLDivElement>(null);
   const els = useRef<Partial<Record<MascotAgent, HTMLDivElement | null>>>({});
   const [centers, setCenters] = useState<Record<MascotAgent, number> | null>(null);
   const [step, setStep] = useState(0);
+  const [cycle, setCycle] = useState(0);
   const [typing, setTyping] = useState(false);
   const [glyphs, setGlyphs] = useState<Glyph[]>([]);
+  const [pulses, setPulses] = useState<Record<MascotAgent, Pulse>>({ planner: null, coder: null, reviewer: null });
+  const [tokenOut, setTokenOut] = useState(false);
+  const [pointerIdle, setPointerIdle] = useState(true);
   const prev = useRef(text);
   const glyphId = useRef(0);
+  const pulseN = useRef(0);
+  const lastNod = useRef(0);
   const px = useMotionValue(-9999);
   const py = useMotionValue(-9999);
   const pointer = useRef({ x: px, y: py }).current;
 
   const register = useCallback((agent: MascotAgent, el: HTMLDivElement | null) => {
     els.current[agent] = el;
+  }, []);
+
+  const fire = useCallback((agent: MascotAgent, action: Action) => {
+    pulseN.current += 1;
+    const n = pulseN.current;
+    setPulses((p) => ({ ...p, [agent]: { action, n } }));
   }, []);
 
   // horizontal centre of each mascot inside the stage, for the hand-off and the letters
@@ -212,10 +269,18 @@ export default function MascotStage({ text }: { text: string }) {
     return () => window.removeEventListener("resize", measure);
   }, []);
 
+  // pointer position, and whether it has rested for a moment
   useEffect(() => {
-    const move = (e: PointerEvent) => { px.set(e.clientX); py.set(e.clientY); };
+    let t = 0;
+    const move = (e: PointerEvent) => {
+      px.set(e.clientX);
+      py.set(e.clientY);
+      setPointerIdle(false);
+      window.clearTimeout(t);
+      t = window.setTimeout(() => setPointerIdle(true), 2200);
+    };
     window.addEventListener("pointermove", move);
-    return () => window.removeEventListener("pointermove", move);
+    return () => { window.removeEventListener("pointermove", move); window.clearTimeout(t); };
   }, [px, py]);
 
   const empty = text.trim().length === 0;
@@ -224,12 +289,36 @@ export default function MascotStage({ text }: { text: string }) {
   // the relay loop runs only while the box is empty
   useEffect(() => {
     if (!empty || reduce) return;
-    const id = window.setTimeout(() => setStep((s) => (s + 1) % RELAY.length), RELAY[step].ms);
+    const id = window.setTimeout(() => {
+      setStep((s) => {
+        const next = (s + 1) % RELAY.length;
+        if (next === 0) setCycle((c) => c + 1);
+        return next;
+      });
+    }, RELAY[step].ms);
     return () => window.clearTimeout(id);
   }, [empty, step, reduce]);
-  useEffect(() => { if (!empty) setStep(0); }, [empty]);
+  useEffect(() => { if (!empty) { setStep(0); setTokenOut(false); } }, [empty]);
 
-  // each new letter floats up into the Planner
+  // body moves for each step: crouch-and-throw, squash on catch, staggered cheer
+  useEffect(() => {
+    if (!empty || reduce) return;
+    const s = RELAY[step];
+    const timers: number[] = [];
+    if (s.token) {
+      const from: MascotAgent = s.token === "plan" ? "planner" : "coder";
+      const to: MascotAgent = s.token === "plan" ? "coder" : "reviewer";
+      fire(from, "throw");
+      timers.push(window.setTimeout(() => setTokenOut(true), THROW_MS));
+      timers.push(window.setTimeout(() => { setTokenOut(false); fire(to, "catch"); }, THROW_MS + FLIGHT_MS - 40));
+    }
+    if (s.check) {
+      AGENTS.forEach((a, i) => timers.push(window.setTimeout(() => fire(a, "cheer"), 220 + i * 120)));
+    }
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [empty, step, cycle, reduce, fire]);
+
+  // each new letter floats up into the Planner, who nods as it lands
   useEffect(() => {
     const before = prev.current;
     prev.current = text;
@@ -242,11 +331,25 @@ export default function MascotStage({ text }: { text: string }) {
         const id = ++glyphId.current;
         const x = (Math.random() - 0.5) * 220;
         setGlyphs((g) => [...g.slice(-9), { id, ch, x }]);
-        window.setTimeout(() => setGlyphs((g) => g.filter((q) => q.id !== id)), 900);
+        window.setTimeout(() => {
+          setGlyphs((g) => g.filter((q) => q.id !== id));
+          const now = Date.now();
+          if (now - lastNod.current > 160) {
+            lastNod.current = now;
+            fire("planner", "nod");
+          }
+        }, 820);
       }
     }
     return () => window.clearTimeout(t);
-  }, [text, reduce]);
+  }, [text, reduce, fire]);
+
+  // the crew cheers once when the brief becomes long enough
+  const wasLong = useRef(false);
+  useEffect(() => {
+    if (long && !wasLong.current && !reduce) AGENTS.forEach((a, i) => window.setTimeout(() => fire(a, "cheer"), i * 110));
+    wasLong.current = long;
+  }, [long, reduce, fire]);
 
   let s: Step;
   if (empty) s = reduce ? RELAY[0] : RELAY[step];
@@ -260,20 +363,25 @@ export default function MascotStage({ text }: { text: string }) {
       moods: { planner: "happy", coder: typing ? "work" : "happy", reviewer: typing ? "idle" : "happy" },
     };
 
-  const from = s.token === "plan" ? "planner" : "coder";
-  const to = s.token === "plan" ? "coder" : "reviewer";
+  const from: MascotAgent = s.token === "plan" ? "planner" : "coder";
+  const to: MascotAgent = s.token === "plan" ? "coder" : "reviewer";
+  const gaze: MascotAgent = s.token ? (tokenOut ? to : from) : s.speaker;
 
   return (
-    <div className="stage" ref={stageRef} aria-live="polite">
-      {AGENTS.map((a) => (
+    <div className="stage" aria-live="polite">
+      {AGENTS.map((a, i) => (
         <Member
           key={a}
           agent={a}
+          index={i}
           mood={s.moods[a]}
           speaking={s.speaker === a}
           line={s.line}
           lookDown={!empty && typing}
+          gaze={gaze}
           pointer={pointer}
+          pointerIdle={pointerIdle}
+          pulse={pulses[a]}
           register={register}
           overlay={
             <AnimatePresence>
@@ -286,20 +394,21 @@ export default function MascotStage({ text }: { text: string }) {
 
       {/* the hand-off: a plan card, then a file, arcs from one agent to the next */}
       <AnimatePresence>
-        {centers && s.token && empty && !reduce && (
+        {centers && s.token && tokenOut && empty && !reduce && (
           <motion.span
-            key={`${s.token}-${step}`}
+            key={`${s.token}-${cycle}`}
             className={`stage-token t-${s.token}`}
             aria-hidden
-            initial={{ x: centers[from], y: 0, opacity: 0, scale: 0.6, rotate: -20 }}
+            initial={{ x: centers[from], y: -6, opacity: 0, scale: 0.6, rotate: -20 }}
             animate={{
               x: [centers[from], (centers[from] + centers[to]) / 2, centers[to]],
-              y: [0, -46, 0],
-              opacity: [0, 1, 1, 0],
-              scale: [0.6, 1.1, 0.8],
-              rotate: [-20, 0, 15],
+              y: [-6, -54, -4],
+              opacity: [0, 1, 1, 1],
+              scale: [0.6, 1.15, 0.85],
+              rotate: [-20, 160, 360],
             }}
-            transition={{ duration: 0.75, ease: "easeInOut" }}
+            exit={{ opacity: 0, scale: 0.3, transition: { duration: 0.12 } }}
+            transition={{ duration: FLIGHT_MS / 1000, ease: [0.3, 0, 0.4, 1] }}
           >
             {s.token === "plan" ? (
               <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 5h8M4 8h8M4 11h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
@@ -320,8 +429,8 @@ export default function MascotStage({ text }: { text: string }) {
               className="stage-glyph"
               aria-hidden
               initial={{ x: start, y: 70, opacity: 0, scale: 1.2 }}
-              animate={{ x: [start, (start + centers.planner) / 2, centers.planner], y: [70, 10, -18], opacity: [0, 1, 0], scale: [1.2, 1, 0.5] }}
-              transition={{ duration: 0.85, ease: "easeOut" }}
+              animate={{ x: [start, (start + centers.planner) / 2, centers.planner], y: [70, 4, -14], opacity: [0, 1, 0.2], scale: [1.2, 1, 0.4] }}
+              transition={{ duration: 0.82, ease: "easeOut" }}
             >
               {g.ch}
             </motion.span>

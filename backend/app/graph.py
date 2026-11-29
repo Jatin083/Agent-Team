@@ -16,37 +16,42 @@ user's request as feedback and the latest files as the starting point.
 """
 
 import threading
+import uuid
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
 from app import db
 from app.agents import Coder, Planner, Reviewer
-from app.llm import get_llm
+from app.llm import describe, get_llm
 
-# Task ids whose run should stop at the next step.
-_cancelled: set[int] = set()
+# Each run gets an id. Stopping a task cancels its current run: the task is marked stopped at once
+# (see request_cancel), and the run's thread throws away whatever its model call returns later.
+_active: dict[int, str] = {}  # task id -> id of its current run
+_cancelled: set[str] = set()  # run ids that were stopped
 _lock = threading.Lock()
 
 
 def request_cancel(task_id: int) -> None:
     with _lock:
-        _cancelled.add(task_id)
+        run = _active.get(task_id)
+        if run:
+            _cancelled.add(run)
 
 
 class Cancelled(Exception):
     pass
 
 
-def _check_cancel(task_id: int) -> None:
+def _check_cancel(run_id: str) -> None:
     with _lock:
-        if task_id in _cancelled:
-            _cancelled.discard(task_id)
+        if run_id in _cancelled:
             raise Cancelled()
 
 
 class TeamState(TypedDict, total=False):
     task_id: int
+    run_id: str
     task: str
     max_iter: int
     start_iteration: int
@@ -57,36 +62,39 @@ class TeamState(TypedDict, total=False):
     passed: bool
 
 
-def build_graph(llm):
-    planner, coder, reviewer = Planner(llm), Coder(llm), Reviewer(llm)
+def build_graph(llms: dict):
+    planner, coder, reviewer = Planner(llms["planner"]), Coder(llms["coder"]), Reviewer(llms["reviewer"])
 
     def plan_node(state: TeamState) -> TeamState:
-        tid = state["task_id"]
-        _check_cancel(tid)
+        tid, run = state["task_id"], state["run_id"]
+        _check_cancel(run)
         db.set_status(tid, "planning")
         db.add_event(tid, "planner", "Breaking the task into steps...")
         plan = planner.run(state["task"])
+        _check_cancel(run)
         db.save_plan(tid, plan)
         db.add_event(tid, "planner", "Plan ready.")
         return {"plan": plan}
 
     def code_node(state: TeamState) -> TeamState:
-        tid = state["task_id"]
-        _check_cancel(tid)
+        tid, run = state["task_id"], state["run_id"]
+        _check_cancel(run)
         iteration = state["iteration"] + 1
         db.set_status(tid, "coding")
         db.add_event(tid, "coder", f"Iteration {iteration}: writing code...")
         files, summary = coder.run(state["task"], state["plan"], state.get("feedback", ""), state.get("files"))
+        _check_cancel(run)
         db.save_code(tid, iteration, files)
         db.add_event(tid, "coder", f"Iteration {iteration}: generated {len(files)} file(s). {summary}".strip())
         return {"files": files, "iteration": iteration}
 
     def review_node(state: TeamState) -> TeamState:
-        tid, iteration = state["task_id"], state["iteration"]
-        _check_cancel(tid)
+        tid, iteration, run = state["task_id"], state["iteration"], state["run_id"]
+        _check_cancel(run)
         db.set_status(tid, "reviewing")
         db.add_event(tid, "reviewer", f"Iteration {iteration}: checking syntax, running tests, reviewing code...")
         review = reviewer.run(state["task"], state["plan"], state["files"])
+        _check_cancel(run)
         checks = review["checks"]
         full_feedback = review["feedback"] + "\n\n--- Automatic checks ---\n" + checks["report"]
         db.save_review(tid, iteration, full_feedback, review["passed"], checks["passed"], checks["total"])
@@ -97,6 +105,7 @@ def build_graph(llm):
 
     def finalize_node(state: TeamState) -> TeamState:
         tid = state["task_id"]
+        _check_cancel(state["run_id"])
         rounds = state["iteration"] - state["start_iteration"]
         if state.get("passed"):
             db.set_status(tid, "completed")
@@ -132,9 +141,12 @@ def run_team(task_id: int, task: str, max_iter: int, refine_request: str | None 
 
     With `refine_request`, continues an existing task from its latest files.
     """
-    state: TeamState = {"task_id": task_id, "task": task, "max_iter": max_iter, "iteration": 0, "start_iteration": 0}
+    run_id = uuid.uuid4().hex
+    with _lock:
+        _active[task_id] = run_id
+    state: TeamState = {"task_id": task_id, "run_id": run_id, "task": task, "max_iter": max_iter, "iteration": 0, "start_iteration": 0}
     try:
-        llm = get_llm()
+        llms = {role: get_llm(role) for role in ("planner", "coder", "reviewer")}
         if refine_request:
             done = db.iteration_count(task_id)
             detail = db.get_task(task_id) or {}
@@ -157,15 +169,20 @@ def run_team(task_id: int, task: str, max_iter: int, refine_request: str | None 
                 start_iteration=done,
             )
         else:
-            db.add_event(task_id, "system", f"Team started with provider '{llm.name}' ({llm.model}).")
-        build_graph(llm).invoke(state, {"recursion_limit": 4 * max_iter + 10})
+            db.add_event(task_id, "system", "Team started. " + "; ".join(f"{r.capitalize()}: {describe(m)}" for r, m in llms.items()) + ".")
+        build_graph(llms).invoke(state, {"recursion_limit": 4 * max_iter + 10})
     except Cancelled:
-        _safe(lambda: (db.set_status(task_id, "cancelled"), db.add_event(task_id, "system", "Stopped by the user.")))
+        pass  # the cancel request already marked the task stopped
     except Exception as exc:  # show any failure in the UI instead of leaving the task hanging
-        _safe(lambda: (db.set_status(task_id, "failed"), db.add_event(task_id, "system", f"Failed: {exc}")))
+        with _lock:
+            stopped = run_id in _cancelled
+        if not stopped:
+            _safe(lambda: (db.set_status(task_id, "failed"), db.add_event(task_id, "system", f"Failed: {exc}")))
     finally:
         with _lock:
-            _cancelled.discard(task_id)
+            _cancelled.discard(run_id)
+            if _active.get(task_id) == run_id:
+                del _active[task_id]
 
 
 def _safe(fn) -> None:

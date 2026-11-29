@@ -11,7 +11,7 @@ html {
 }
 html body { font-family: var(--font-sans), system-ui, -apple-system, sans-serif; font-weight: 400; }
 html b, html strong { font-weight: 600; }
-html h1, html h2 { font-weight: 600; }
+html h1, html h2 { font-weight: 500; }
 html h3 { font-weight: 500; letter-spacing: -0.01em; }
 html :is(button, input, select, textarea) { font-family: inherit; }
 html :is(code, pre, kbd, samp, .mono) { font-family: var(--font-mono), ui-monospace, monospace; }
@@ -19,12 +19,12 @@ html :is(code, pre, kbd, samp, .mono) { font-family: var(--font-mono), ui-monosp
 /* ---------- headings ---------- */
 /* Hero H1: 56–64px desktop, 36–40px mobile */
 html :is(.landing .hero-c-title, .auth-side h1) {
-  font-size: clamp(36px, 5.5vw, 64px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.1;
+  font-size: clamp(36px, 5.5vw, 64px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1;
 }
-html .welcome-title { font-size: clamp(30px, 3.6vw, 40px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+html .welcome-title { font-size: clamp(30px, 3.6vw, 40px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; }
 /* H2: 36–40px */
 html :is(.landing h2.display, .close-c-inner h2.display, .history h1, .auth-card h2) {
-  font-size: clamp(32px, 3.4vw, 40px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2;
+  font-size: clamp(32px, 3.4vw, 40px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2;
 }
 html .landing .reveal-text { font-size: clamp(30px, 4vw, 48px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
 html .landing .reveal-accent { font-style: normal; }
@@ -47,7 +47,7 @@ html .topline-name, html .artifact-text b, html .art-title b, html .turn-ai-head
 html :is(.shead-kicker, .hero-c-kicker, .step-n, .side-label, .turn-user-label, .dock-note, .artifact-text small, .art-title small, .loopcard-head, .loopcard-foot, .cmp-chip, .field > span, .mini-select) {
   font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
 }
-html :is(.shead-kicker, .hero-c-kicker, .step-n) { text-transform: uppercase; letter-spacing: 0.04em; }
+html :is(.shead-kicker, .hero-c-kicker, .step-n) { text-transform: none; letter-spacing: 0; }
 
 /* ---------- buttons: 14–15px, medium ---------- */
 html :is(.btn, .cbtn, .suggest-chip, .sb-row, .seg button, .artifact-open, .toast-action, .file-chip) { font-weight: 500; }

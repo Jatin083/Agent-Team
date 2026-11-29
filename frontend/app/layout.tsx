@@ -16,13 +16,15 @@ export const metadata: Metadata = {
 };
 
 // Applies the saved theme before the first paint, so the page does not flash.
-const themeScript = `try{var t=localStorage.getItem("theme");if(t==="blueprint"||t==="night"||t==="black")document.documentElement.dataset.theme=t}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem("theme");if(t==="blueprint"||t==="night"||t==="black"||t==="aurora")document.documentElement.dataset.theme=t}catch(e){}`;
+// The landing intro plays once per session: mark it running before the first paint so the page doesn't flash.
+const introScript = `try{var p=location.pathname,r=matchMedia("(prefers-reduced-motion: reduce)").matches;if(["/","/how-it-works","/features","/built-with"].indexOf(p)>-1&&!r&&!sessionStorage.getItem("intro-seen"))document.documentElement.dataset.intro="running"}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScript + introScript }} />
       </head>
       <body>
         <AuthProvider>
