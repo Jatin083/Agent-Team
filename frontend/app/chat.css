@@ -275,10 +275,10 @@
 
 /* run strip: sticky glass over the conversation */
 .runstrip-wrap { position: sticky; top: 0; z-index: 5; display: flex; justify-content: center; padding: 6px 16px 10px; pointer-events: none;
-  background: linear-gradient(var(--c-main) 40%, color-mix(in srgb, var(--c-main) 0%, transparent)); }
+  background: transparent; } /* no band: the page's moving background shows through (a solid band read as black on dark themes) */
 .runstrip {
   pointer-events: auto; display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 5px 14px 5px 5px; border-radius: 999px;
-  background: color-mix(in srgb, var(--c-card) 72%, transparent); border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--c-card) 88%, transparent); border: 1px solid var(--line);
   backdrop-filter: blur(20px) saturate(180%);
   box-shadow: 0 6px 24px -14px rgb(0 0 0 / 0.35);
 }

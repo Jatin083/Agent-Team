@@ -73,4 +73,5 @@ def _jwt_secret() -> str:
 
 JWT_SECRET = _jwt_secret()
 
-CORS_ORIGINS =[o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
+# browsers send the origin without a trailing slash, so drop any typed after the URL
+CORS_ORIGINS = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
