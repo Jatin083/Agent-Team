@@ -1,0 +1,47 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { createContext, useContext, useEffect, useState } from "react";
+import { useAuth } from "./AuthProvider";
+import Sidebar from "./Sidebar";
+import ToastProvider from "./Toast";
+
+/** Desktop sidebar can collapse to give the conversation the whole width (remembered). */
+const SidebarContext = createContext<{ collapsed: boolean; toggle: () => void }>({ collapsed: false, toggle: () => {} });
+export const useSidebar = () => useContext(SidebarContext);
+
+export default function Shell({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem("sidebar") === "collapsed");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggle = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem("sidebar", c ? "open" : "collapsed");
+      } catch {
+        /* ignore */
+      }
+      return !c;
+    });
+
+  if (pathname === "/") return <>{children}</>; // landing page has its own layout
+  if (!user) return <main className="public">{children}</main>;
+  return (
+    <ToastProvider>
+      <SidebarContext.Provider value={{ collapsed, toggle }}>
+        <div className={`shell ${collapsed ? "is-collapsed" : ""}`}>
+          <Sidebar />
+          <main className="main">{children}</main>
+        </div>
+      </SidebarContext.Provider>
+    </ToastProvider>
+  );
+}

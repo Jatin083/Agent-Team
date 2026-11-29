@@ -1,0 +1,292 @@
+"""SQLite storage for users, tasks, plans, code outputs, reviews, iterations and the activity log."""
+
+import json
+import secrets
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+
+from app import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL,
+    email          TEXT NOT NULL UNIQUE,
+    password_hash  TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tasks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    share_id    TEXT,
+    user_input  TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'queued',
+    provider    TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS plans (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id    INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    plan_text  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS code_outputs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    iteration_no  INTEGER NOT NULL DEFAULT 1,
+    code          TEXT NOT NULL,
+    files         TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reviews (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    iteration_no  INTEGER NOT NULL DEFAULT 1,
+    feedback      TEXT NOT NULL,
+    passed        INTEGER NOT NULL DEFAULT 0,
+    tests_passed  INTEGER NOT NULL DEFAULT 0,
+    tests_total   INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS iterations (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id       INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    iteration_no  INTEGER NOT NULL,
+    notes         TEXT
+);
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id     INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    agent       TEXT NOT NULL,
+    message     TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+"""
+
+FINISHED = ("completed", "failed", "max_iterations", "cancelled")
+
+# Columns added after the first version; added to older databases on startup.
+MIGRATIONS = {
+    "tasks": {"user_id": "INTEGER REFERENCES users(id) ON DELETE CASCADE", "share_id": "TEXT"},
+    "reviews": {"tests_passed": "INTEGER NOT NULL DEFAULT 0", "tests_total": "INTEGER NOT NULL DEFAULT 0"},
+}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@contextmanager
+def connect():
+    conn = sqlite3.connect(config.DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with connect() as conn:
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.executescript(SCHEMA)
+        for table, cols in MIGRATIONS.items():
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for col, ddl in cols.items():
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_share ON tasks(share_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_user ON tasks(user_id)")
+        for row in conn.execute("SELECT id FROM tasks WHERE share_id IS NULL").fetchall():
+            conn.execute("UPDATE tasks SET share_id = ? WHERE id = ?", (secrets.token_urlsafe(16), row["id"]))
+        # Tasks left running when the server stopped can never finish.
+        placeholders = ",".join("?" * len(FINISHED))
+        conn.execute(
+            f"UPDATE tasks SET status = 'failed', updated_at = ? WHERE status NOT IN ({placeholders})",
+            (now(), *FINISHED),
+        )
+
+
+# ---------- users ----------
+
+def create_user(name: str, email: str, password_hash: str) -> int:
+    with connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+            (name, email, password_hash, now()),
+        )
+        return cur.lastrowid
+
+
+def get_user_by_email(email: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    return dict(row) if row else None
+
+
+def get_user(user_id: int) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT id, name, email, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    return dict(row) if row else None
+
+
+# ---------- writes ----------
+
+def create_task(user_id: int, user_input: str, provider: str) -> int:
+    with connect() as conn:
+        cur = conn.execute(
+            "INSERT INTO tasks (user_id, share_id, user_input, status, provider, created_at, updated_at) "
+            "VALUES (?, ?, ?, 'queued', ?, ?, ?)",
+            (user_id, secrets.token_urlsafe(16), user_input, provider, now(), now()),
+        )
+        return cur.lastrowid
+
+
+def delete_task(task_id: int) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+
+
+def set_status(task_id: int, status: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?", (status, now(), task_id))
+
+
+def add_event(task_id: int, agent: str, message: str) -> None:
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO events (task_id, agent, message, created_at) VALUES (?, ?, ?, ?)",
+            (task_id, agent, message, now()),
+        )
+
+
+def save_plan(task_id: int, plan_text: str) -> None:
+    with connect() as conn:
+        conn.execute("INSERT INTO plans (task_id, plan_text) VALUES (?, ?)", (task_id, plan_text))
+
+
+def save_code(task_id: int, iteration_no: int, files: dict[str, str]) -> None:
+    code = "\n\n".join(f"// ===== {path} =====\n{content}" for path, content in files.items())
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO code_outputs (task_id, iteration_no, code, files) VALUES (?, ?, ?, ?)",
+            (task_id, iteration_no, code, json.dumps(files)),
+        )
+
+
+def save_review(
+    task_id: int, iteration_no: int, feedback: str, passed: bool, tests_passed: int = 0, tests_total: int = 0
+) -> None:
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO reviews (task_id, iteration_no, feedback, passed, tests_passed, tests_total) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (task_id, iteration_no, feedback, int(passed), tests_passed, tests_total),
+        )
+
+
+def save_iteration(task_id: int, iteration_no: int, notes: str) -> None:
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO iterations (task_id, iteration_no, notes) VALUES (?, ?, ?)",
+            (task_id, iteration_no, notes),
+        )
+
+
+# ---------- reads ----------
+
+def list_tasks(user_id: int) -> list[dict]:
+    with connect() as conn:
+        rows = conn.execute(
+            """
+            SELECT t.id, t.user_input, t.status, t.provider, t.created_at, t.updated_at,
+                   (SELECT COUNT(*) FROM iterations i WHERE i.task_id = t.id) AS iteration_count,
+                   (SELECT passed FROM reviews r WHERE r.task_id = t.id ORDER BY r.id DESC LIMIT 1) AS last_passed
+            FROM tasks t WHERE t.user_id = ? ORDER BY t.id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def task_owner(task_id: int) -> int | None:
+    with connect() as conn:
+        row = conn.execute("SELECT user_id FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    return row["user_id"] if row else None
+
+
+def task_id_by_share(share_id: str) -> int | None:
+    with connect() as conn:
+        row = conn.execute("SELECT id FROM tasks WHERE share_id = ?", (share_id,)).fetchone()
+    return row["id"] if row else None
+
+
+def get_files(task_id: int, iteration_no: int | None = None) -> dict[str, str] | None:
+    with connect() as conn:
+        if iteration_no is None:
+            row = conn.execute(
+                "SELECT files FROM code_outputs WHERE task_id = ? ORDER BY iteration_no DESC LIMIT 1", (task_id,)
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT files FROM code_outputs WHERE task_id = ? AND iteration_no = ?", (task_id, iteration_no)
+            ).fetchone()
+    return json.loads(row["files"]) if row else None
+
+
+def iteration_count(task_id: int) -> int:
+    with connect() as conn:
+        row = conn.execute("SELECT MAX(iteration_no) AS n FROM code_outputs WHERE task_id = ?", (task_id,)).fetchone()
+    return row["n"] or 0
+
+
+def get_plan(task_id: int) -> str | None:
+    with connect() as conn:
+        row = conn.execute("SELECT plan_text FROM plans WHERE task_id = ? ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
+    return row["plan_text"] if row else None
+
+
+def get_task(task_id: int) -> dict | None:
+    with connect() as conn:
+        task = conn.execute(
+            "SELECT id, user_id, share_id, user_input, status, provider, created_at, updated_at FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+        if task is None:
+            return None
+        codes = conn.execute("SELECT * FROM code_outputs WHERE task_id = ? ORDER BY iteration_no", (task_id,)).fetchall()
+        reviews = conn.execute("SELECT * FROM reviews WHERE task_id = ? ORDER BY iteration_no", (task_id,)).fetchall()
+        iters = conn.execute("SELECT * FROM iterations WHERE task_id = ? ORDER BY iteration_no", (task_id,)).fetchall()
+        events = conn.execute("SELECT * FROM events WHERE task_id = ? ORDER BY id", (task_id,)).fetchall()
+
+    code_by_iter = {c["iteration_no"]: json.loads(c["files"]) for c in codes}
+    review_by_iter = {
+        r["iteration_no"]: {
+            "feedback": r["feedback"],
+            "passed": bool(r["passed"]),
+            "tests_passed": r["tests_passed"],
+            "tests_total": r["tests_total"],
+        }
+        for r in reviews
+    }
+    notes_by_iter = {i["iteration_no"]: i["notes"] for i in iters}
+    numbers = sorted(set(code_by_iter) | set(review_by_iter))
+    iterations = [
+        {
+            "iteration_no": n,
+            "files": code_by_iter.get(n, {}),
+            "review": review_by_iter.get(n),
+            "notes": notes_by_iter.get(n),
+        }
+        for n in numbers
+    ]
+    return {
+        "task": dict(task),
+        "plan": get_plan(task_id),
+        "iterations": iterations,
+        "final_files": code_by_iter[numbers[-1]] if numbers else {},
+        "final_review": review_by_iter.get(numbers[-1]) if numbers else None,
+        "events": [dict(e) for e in events],
+    }
