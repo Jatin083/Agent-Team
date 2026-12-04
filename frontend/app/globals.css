@@ -27,6 +27,7 @@
   --a-planner: #6b3fe0;
   --a-coder: #0f8a6a;
   --a-reviewer: #b86e00;
+  --a-writer: #c0396b;
   --c-on-agent: #ffffff;
   --c-fail: #d33a2c;
   --c-fail-soft: #fbe3df;
@@ -60,6 +61,7 @@
   --a-planner: #1d4ed8;
   --a-coder: #0e8c7e;
   --a-reviewer: #a8640b;
+  --a-writer: #c0396b;
   --c-on-agent: #ffffff;
   --c-fail: #cf3b2b;
   --c-fail-soft: #fbe4e0;
@@ -93,6 +95,7 @@
   --a-planner: #a48cff;
   --a-coder: #34c79b;
   --a-reviewer: #f2b04b;
+  --a-writer: #ff7aa8;
   --c-on-agent: #131017;
   --c-fail: #ff6b5b;
   --c-fail-soft: rgb(255 107 91 / 0.16);
@@ -126,6 +129,7 @@
   --a-planner: #8a9bff;
   --a-coder: #2dd4a7;
   --a-reviewer: #ffb547;
+  --a-writer: #ff7aa8;
   --c-on-agent: #000000;
   --c-fail: #ff5a4e;
   --c-fail-soft: rgb(255 90 78 / 0.15);
@@ -159,6 +163,7 @@
   --a-planner: #9d8cff;
   --a-coder: #3fd6a6;
   --a-reviewer: #ff9f4a;
+  --a-writer: #ff7aa8;
   --c-on-agent: #0f1014;
   --c-fail: #ff5a4e;
   --c-fail-soft: rgb(255 90 78 / 0.15);

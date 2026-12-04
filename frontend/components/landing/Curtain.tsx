@@ -17,13 +17,13 @@ export const useCurtain = () => useContext(CurtainContext);
 const SNAP = [0.87, 0, 0.13, 1] as const;
 
 const LABELS: Record<string, string> = {
-  "/": "Agent Team",
+  "/": "Baton",
   "/how-it-works": "How it works",
   "/features": "Features",
   "/built-with": "Built with",
   "/login": "Log in",
   "/register": "Create account",
-  "/app": "Agent Team",
+  "/app": "Baton",
 };
 
 export default function CurtainProvider({ children }: { children: React.ReactNode }) {
@@ -41,7 +41,7 @@ export default function CurtainProvider({ children }: { children: React.ReactNod
     [router],
   );
 
-  const label = LABELS[target.current.split(/[?#]/)[0]] ?? "Agent Team";
+  const label = LABELS[target.current.split(/[?#]/)[0]] ?? "Baton";
   const covering = phase === "cover";
 
   return (

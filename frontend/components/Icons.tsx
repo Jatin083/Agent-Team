@@ -92,12 +92,15 @@ export const FileIcon = ({ size }: P) => (
   </svg>
 );
 
+/** Baton: a baton mid-pass, tilted forward, with its grip band and two speed marks behind it */
 export const Logo = ({ size = 28 }: P) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="currentColor" />
-    <circle cx="10" cy="16" r="3" fill="var(--c-body, #fff)" />
-    <circle cx="16" cy="16" r="3" fill="var(--c-body, #fff)" />
-    <circle cx="22" cy="16" r="3" fill="var(--c-sun, #f2c14e)" />
+    <rect width="32" height="32" rx="9" fill="var(--c-brand, #c8f135)" />
+    <g transform="rotate(-38 16 16)">
+      <rect x="4" y="14.9" width="3" height="2.2" rx="1.1" fill="var(--c-on-brand, #1e1229)" opacity="0.4" />
+      <rect x="8.5" y="13.2" width="18" height="5.6" rx="2.8" fill="var(--c-on-brand, #1e1229)" />
+      <rect x="18.5" y="13.2" width="3.6" height="5.6" fill="var(--c-sun, #f2c14e)" />
+    </g>
   </svg>
 );
 

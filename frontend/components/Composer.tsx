@@ -46,6 +46,7 @@ export default function Composer({
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+    el.style.overflowY = el.scrollHeight > 220 ? "auto" : "hidden"; // scrollbar only past the max height
   }, [value]);
 
   async function submit() {

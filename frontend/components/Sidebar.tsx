@@ -100,7 +100,7 @@ export default function Sidebar() {
         <button className="icon-btn" onClick={() => setOpen((o) => !o)} aria-label="Open task list" aria-expanded={open}>
           <HistoryIcon size={18} />
         </button>
-        <Link href="/app" className="brand"><Logo size={24} /> Agent Team</Link>
+        <Link href="/app" className="brand"><Logo size={24} /> Baton</Link>
         <Link href="/app" className="icon-btn" aria-label="New task"><PlusIcon size={18} /></Link>
       </div>
 
@@ -115,7 +115,7 @@ export default function Sidebar() {
         aria-hidden={isPhone && !open ? true : undefined}
       >
         <div className="sb-head">
-          <Link href="/app" className="brand"><Logo size={24} /> <span>Agent Team</span></Link>
+          <Link href="/app" className="brand"><Logo size={24} /> <span>Baton</span></Link>
           <button className="icon-btn ghost sb-collapse" onClick={toggle} aria-label="Close sidebar" title="Close sidebar">
             <PanelIcon size={18} />
           </button>
@@ -154,6 +154,7 @@ export default function Sidebar() {
                 >
                   <span className={`dot dot-${t.status}`} aria-hidden />
                   <span className="task-link-text">{t.user_input}</span>
+                  <span className={`mode-tag mode-${t.mode ?? "code"}`}>{t.mode === "research" ? "R" : "C"}</span>
                 </Link>
               ))}
             </div>

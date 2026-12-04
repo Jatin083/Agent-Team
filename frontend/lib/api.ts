@@ -7,10 +7,16 @@ export type TaskStatus =
   | "planning"
   | "coding"
   | "reviewing"
+  | "searching"
+  | "summarizing"
+  | "writing"
+  | "critiquing"
   | "completed"
   | "max_iterations"
   | "failed"
   | "cancelled";
+
+export type Mode = "research" | "code";
 
 export interface User {
   id: number;
@@ -21,6 +27,7 @@ export interface User {
 export interface TaskRow {
   id: number;
   user_input: string;
+  mode: Mode;
   status: TaskStatus;
   provider: string | null;
   created_at: string;
@@ -36,16 +43,54 @@ export interface Review {
   tests_total: number;
 }
 
+export interface SourceRef {
+  ref: number;
+  n: number;
+  title: string;
+  url: string;
+}
+
+export interface Report {
+  markdown: string;
+  sources: SourceRef[];
+}
+
+export interface Critique {
+  verdict: "accept" | "search" | "summarize";
+  feedback: string;
+  passed: boolean;
+  coverage: number;
+  citation_score: number;
+  cited: number;
+  total: number;
+}
+
+export interface Source {
+  id: number;
+  n: number;
+  round_no: number;
+  query: string | null;
+  title: string | null;
+  url: string;
+  snippet: string | null;
+  kept: boolean | null;
+  reason: string | null;
+  summary: string | null;
+  key_points: string[];
+}
+
 export interface Iteration {
   iteration_no: number;
   files: Record<string, string>;
   review: Review | null;
   notes: string | null;
+  report?: Report | null;
+  critique?: Critique | null;
 }
 
 export interface AgentEvent {
   id: number;
-  agent: "planner" | "coder" | "reviewer" | "system" | "user";
+  agent: "planner" | "coder" | "reviewer" | "search" | "summarizer" | "writer" | "critic" | "system" | "user";
   message: string;
   created_at: string;
 }
@@ -55,12 +100,16 @@ export interface TaskDetail {
     id: number;
     share_id: string;
     user_input: string;
+    mode: Mode;
     status: TaskStatus;
     provider: string | null;
     created_at: string;
     updated_at: string | null;
   };
   plan: string | null;
+  sources?: Source[];
+  final_report?: Report | null;
+  final_critique?: Critique | null;
   iterations: Iteration[];
   final_files: Record<string, string>;
   final_review: Review | null;
@@ -129,7 +178,7 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () => json<{ status: string; provider: string; max_iter: number }>("/api/health"),
+  health: () => json<{ status: string; provider: string; search: string; max_iter: number }>("/api/health"),
   register: (name: string, email: string, password: string) =>
     json<{ token: string; user: User }>("/api/auth/register", {
       method: "POST",
@@ -143,8 +192,8 @@ export const api = {
   me: () => json<User>("/api/auth/me"),
   listTasks: () => json<TaskRow[]>("/api/tasks"),
   getTask: (id: number) => json<TaskDetail>(`/api/tasks/${id}`),
-  createTask: (user_input: string, max_iter: number) =>
-    json<{ id: number }>("/api/tasks", { method: "POST", body: JSON.stringify({ user_input, max_iter }) }),
+  createTask: (user_input: string, max_iter: number, mode: Mode = "research") =>
+    json<{ id: number }>("/api/tasks", { method: "POST", body: JSON.stringify({ user_input, max_iter, mode }) }),
   refine: (id: number, request: string, max_iter: number) =>
     json<{ id: number }>(`/api/tasks/${id}/refine`, { method: "POST", body: JSON.stringify({ request, max_iter }) }),
   cancel: (id: number) => json<{ id: number }>(`/api/tasks/${id}/cancel`, { method: "POST" }),
@@ -169,6 +218,10 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   planning: "Planning",
   coding: "Coding",
   reviewing: "Reviewing",
+  searching: "Searching",
+  summarizing: "Summarizing",
+  writing: "Writing",
+  critiquing: "Critiquing",
   completed: "Done",
   max_iterations: "Not approved",
   failed: "Failed",
@@ -177,4 +230,28 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
 
 export function tasksChanged() {
   window.dispatchEvent(new Event("tasks:changed"));
+}
+
+/** The report as one Markdown file: the body plus a numbered sources list. */
+export function reportMarkdown(r: Report) {
+  const list = r.sources.map((s) => `${s.ref}. [${s.title || s.url}](${s.url})`).join("\n");
+  return `${r.markdown.trim()}
+
+## Sources
+
+${list}
+`;
+}
+
+export function downloadText(name: string, text: string, type = "text/markdown") {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export function slug(text: string) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "report";
 }

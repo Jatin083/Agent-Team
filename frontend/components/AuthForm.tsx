@@ -37,13 +37,14 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="auth">
       <div className="auth-side">
-        <Link href="/" aria-label="Agent Team home"><Logo size={36} /></Link>
-        <h1>Plan. Code. Review.</h1>
-        <p>Describe an app. Three AI agents plan it, write it and test it, then you open it in a new tab.</p>
+        <Link href="/" aria-label="Baton home"><Logo size={36} /></Link>
+        <h1>Research. Write. Build.</h1>
+        <p>Ask a question and four agents return a cited report. Or describe an app and three agents plan, write and test it.</p>
         <ol className="auth-steps">
-          <li><b>Planner</b> splits the task into steps</li>
-          <li><b>Coder</b> writes the files</li>
-          <li><b>Reviewer</b> runs the tests and sends it back until it passes</li>
+          <li><b>Search</b> finds and reads web sources</li>
+          <li><b>Summarize</b> keeps the strong ones and takes notes</li>
+          <li><b>Writer</b> drafts a cited report, the <b>Critic</b> sends it back until it holds up</li>
+          <li>Need code instead? Switch to <b>Code</b> mode: Planner, Coder, Reviewer</li>
         </ol>
       </div>
 

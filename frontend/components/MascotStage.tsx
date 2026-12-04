@@ -11,11 +11,11 @@ import {
   useTransform,
 } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import Mascot, { MascotAgent, Mood } from "@/components/Mascot";
+import Mascot, { CREWS, MascotAgent, Mode, Mood } from "@/components/Mascot";
 import PixelBurst from "@/components/PixelBurst";
 
 /*
- * The crew standing above the prompt box.
+ * The crew standing above the prompt box (the code crew or the research crew, by mode).
  *  - Box empty: they act out the real pipeline on a loop. The Planner crouches and throws a plan to the Coder,
  *    who squashes as it lands, types (code bits fly out), throws a file to the Reviewer, a check pops,
  *    and they cheer one after another.
@@ -24,29 +24,45 @@ import PixelBurst from "@/components/PixelBurst";
  * Eyes follow the pointer; when the pointer rests, they watch whoever is talking or catching.
  */
 
-const AGENTS: MascotAgent[] = ["planner", "coder", "reviewer"];
-type Moods = Record<MascotAgent, Mood>;
+type Moods = Partial<Record<MascotAgent, Mood>>;
 type Action = "throw" | "catch" | "nod" | "cheer";
 type Pulse = { action: Action; n: number } | null;
 
+type Token = { to: MascotAgent; icon: "plan" | "file" | "link" | "note" | "doc" };
 type Step = {
   ms: number;
   speaker: MascotAgent;
   line: string;
   moods: Moods;
-  token?: "plan" | "file";
-  sparks?: boolean;
+  token?: Token; // thrown by the speaker
+  sparks?: [string, number, number][]; // bits that fly out of the speaker while it works
   check?: boolean;
 };
 
-const RELAY: Step[] = [
-  { ms: 1600, speaker: "planner", line: "Let me plan it.", moods: { planner: "work", coder: "idle", reviewer: "idle" } },
-  { ms: 900, speaker: "planner", line: "Here's the plan", moods: { planner: "happy", coder: "idle", reviewer: "idle" }, token: "plan" },
-  { ms: 2000, speaker: "coder", line: "Writing the files…", moods: { planner: "idle", coder: "work", reviewer: "idle" }, sparks: true },
-  { ms: 900, speaker: "coder", line: "Over to you", moods: { planner: "idle", coder: "happy", reviewer: "idle" }, token: "file" },
-  { ms: 1600, speaker: "reviewer", line: "Running the tests…", moods: { planner: "idle", coder: "idle", reviewer: "work" } },
-  { ms: 2300, speaker: "reviewer", line: "All tests pass", moods: { planner: "happy", coder: "happy", reviewer: "happy" }, check: true },
-];
+const CODE_BITS: [string, number, number][] = [["</>", -50, -14], ["{ }", 48, -20], ["=>", -40, 8], [";", 42, 6], ["( )", -56, -2]];
+const WEB_BITS: [string, number, number][] = [["www", -52, -14], ["?", 46, -20], ["http", -44, 8], ["[1]", 44, 6], ["…", -58, -2]];
+const DOC_BITS: [string, number, number][] = [["#", -50, -14], ["[2]", 48, -20], ["¶", -40, 8], ["[3]", 44, 6], ["—", -56, -2]];
+
+const RELAYS: Record<Mode, Step[]> = {
+  code: [
+    { ms: 1600, speaker: "planner", line: "Let me plan it.", moods: { planner: "work" } },
+    { ms: 900, speaker: "planner", line: "Here's the plan", moods: { planner: "happy" }, token: { to: "coder", icon: "plan" } },
+    { ms: 2000, speaker: "coder", line: "Writing the files…", moods: { coder: "work" }, sparks: CODE_BITS },
+    { ms: 900, speaker: "coder", line: "Over to you", moods: { coder: "happy" }, token: { to: "reviewer", icon: "file" } },
+    { ms: 1600, speaker: "reviewer", line: "Running the tests…", moods: { reviewer: "work" } },
+    { ms: 2300, speaker: "reviewer", line: "All tests pass", moods: { planner: "happy", coder: "happy", reviewer: "happy" }, check: true },
+  ],
+  research: [
+    { ms: 1700, speaker: "search", line: "Searching the web…", moods: { search: "work" }, sparks: WEB_BITS },
+    { ms: 900, speaker: "search", line: "Found 9 sources", moods: { search: "happy" }, token: { to: "summarizer", icon: "link" } },
+    { ms: 1600, speaker: "summarizer", line: "Taking notes…", moods: { summarizer: "work" } },
+    { ms: 900, speaker: "summarizer", line: "Kept the good ones", moods: { summarizer: "happy" }, token: { to: "writer", icon: "note" } },
+    { ms: 1800, speaker: "writer", line: "Drafting the report…", moods: { writer: "work" }, sparks: DOC_BITS },
+    { ms: 900, speaker: "writer", line: "Check my citations", moods: { writer: "happy" }, token: { to: "critic", icon: "doc" } },
+    { ms: 1600, speaker: "critic", line: "Checking every claim…", moods: { critic: "work" } },
+    { ms: 2300, speaker: "critic", line: "Every claim is cited", moods: { search: "happy", summarizer: "happy", writer: "happy", critic: "happy" }, check: true },
+  ],
+};
 
 const THROW_MS = 260; // crouch before the token leaves
 const FLIGHT_MS = 700;
@@ -77,8 +93,9 @@ function Typewriter({ text }: { text: string }) {
 }
 
 function Member({
-  agent, index, mood, speaking, line, lookDown, gaze, pointer, pointerIdle, pulse, register, overlay,
+  agents, agent, index, mood, speaking, line, lookDown, gaze, pointer, pointerIdle, pulse, register, overlay,
 }: {
+  agents: MascotAgent[];
   agent: MascotAgent;
   index: number;
   mood: Mood;
@@ -110,7 +127,7 @@ function Member({
         return;
       }
       if (pointerIdle || pointer.x.get() < -1000) {
-        const target = gaze ? AGENTS.indexOf(gaze) : index;
+        const target = gaze ? agents.indexOf(gaze) : index;
         const dir = Math.sign(target - index);
         lx.set(dir * 2.6); ly.set(dir === 0 ? 0.6 : 0.2); tilt.set(dir * 4);
         return;
@@ -130,7 +147,7 @@ function Member({
     const a = pointer.x.on("change", update);
     const b = pointer.y.on("change", update);
     return () => { a(); b(); };
-  }, [lookDown, gaze, pointerIdle, pointer, index, lx, ly, tilt, reduce]);
+  }, [lookDown, gaze, pointerIdle, pointer, index, agents, lx, ly, tilt, reduce]);
 
   // one-shot body moves
   useEffect(() => {
@@ -185,9 +202,8 @@ function Member({
   );
 }
 
-function Sparks() {
+function Sparks({ bits }: { bits: [string, number, number][] }) {
   // they burst out to the sides, clear of the speech bubble above
-  const bits: [string, number, number][] = [["</>", -50, -14], ["{ }", 48, -20], ["=>", -40, 8], [";", 42, 6], ["( )", -56, -2]];
   return (
     <span className="stage-sparks" aria-hidden>
       {bits.map(([b, x, y], i) => (
@@ -225,15 +241,18 @@ function Check() {
 
 type Glyph = { id: number; ch: string; x: number };
 
-export default function MascotStage({ text }: { text: string }) {
+export default function MascotStage({ text, mode = "code" }: { text: string; mode?: Mode }) {
   const reduce = useReducedMotion();
+  const AGENTS = CREWS[mode];
+  const RELAY = RELAYS[mode];
+  const first = AGENTS[0];
   const els = useRef<Partial<Record<MascotAgent, HTMLDivElement | null>>>({});
-  const [centers, setCenters] = useState<Record<MascotAgent, number> | null>(null);
+  const [centers, setCenters] = useState<Partial<Record<MascotAgent, number>> | null>(null);
   const [step, setStep] = useState(0);
   const [cycle, setCycle] = useState(0);
   const [typing, setTyping] = useState(false);
   const [glyphs, setGlyphs] = useState<Glyph[]>([]);
-  const [pulses, setPulses] = useState<Record<MascotAgent, Pulse>>({ planner: null, coder: null, reviewer: null });
+  const [pulses, setPulses] = useState<Partial<Record<MascotAgent, Pulse>>>({});
   const [tokenOut, setTokenOut] = useState(false);
   const [pointerIdle, setPointerIdle] = useState(true);
   const prev = useRef(text);
@@ -257,7 +276,7 @@ export default function MascotStage({ text }: { text: string }) {
   // horizontal centre of each mascot inside the stage, for the hand-off and the letters
   useLayoutEffect(() => {
     const measure = () => {
-      const c = {} as Record<MascotAgent, number>;
+      const c: Partial<Record<MascotAgent, number>> = {};
       for (const a of AGENTS) {
         const el = els.current[a];
         if (el) c[a] = el.offsetLeft + el.offsetWidth / 2;
@@ -267,7 +286,10 @@ export default function MascotStage({ text }: { text: string }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, []);
+  }, [AGENTS]);
+
+  // switching crews restarts the relay
+  useEffect(() => { setStep(0); setTokenOut(false); setPulses({}); }, [mode]);
 
   // pointer position, and whether it has rested for a moment
   useEffect(() => {
@@ -295,19 +317,19 @@ export default function MascotStage({ text }: { text: string }) {
         if (next === 0) setCycle((c) => c + 1);
         return next;
       });
-    }, RELAY[step].ms);
+    }, (RELAY[step] ?? RELAY[0]).ms);
     return () => window.clearTimeout(id);
-  }, [empty, step, reduce]);
+  }, [empty, step, reduce, RELAY]);
   useEffect(() => { if (!empty) { setStep(0); setTokenOut(false); } }, [empty]);
 
   // body moves for each step: crouch-and-throw, squash on catch, staggered cheer
   useEffect(() => {
     if (!empty || reduce) return;
-    const s = RELAY[step];
+    const s = RELAY[step] ?? RELAY[0];
     const timers: number[] = [];
     if (s.token) {
-      const from: MascotAgent = s.token === "plan" ? "planner" : "coder";
-      const to: MascotAgent = s.token === "plan" ? "coder" : "reviewer";
+      const from = s.speaker;
+      const to = s.token.to;
       fire(from, "throw");
       timers.push(window.setTimeout(() => setTokenOut(true), THROW_MS));
       timers.push(window.setTimeout(() => { setTokenOut(false); fire(to, "catch"); }, THROW_MS + FLIGHT_MS - 40));
@@ -316,7 +338,7 @@ export default function MascotStage({ text }: { text: string }) {
       AGENTS.forEach((a, i) => timers.push(window.setTimeout(() => fire(a, "cheer"), 220 + i * 120)));
     }
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [empty, step, cycle, reduce, fire]);
+  }, [empty, step, cycle, reduce, fire, RELAY, AGENTS]);
 
   // each new letter floats up into the Planner, who nods as it lands
   useEffect(() => {
@@ -336,57 +358,59 @@ export default function MascotStage({ text }: { text: string }) {
           const now = Date.now();
           if (now - lastNod.current > 160) {
             lastNod.current = now;
-            fire("planner", "nod");
+            fire(first, "nod");
           }
         }, 820);
       }
     }
     return () => window.clearTimeout(t);
-  }, [text, reduce, fire]);
+  }, [text, reduce, fire, first]);
 
   // the crew cheers once when the brief becomes long enough
   const wasLong = useRef(false);
   useEffect(() => {
     if (long && !wasLong.current && !reduce) AGENTS.forEach((a, i) => window.setTimeout(() => fire(a, "cheer"), i * 110));
     wasLong.current = long;
-  }, [long, reduce, fire]);
+  }, [long, reduce, fire, AGENTS]);
 
   let s: Step;
-  if (empty) s = reduce ? RELAY[0] : RELAY[step];
+  const second = AGENTS[1];
+  if (empty) s = reduce ? RELAY[0] : RELAY[step] ?? RELAY[0];
   else if (!long)
-    s = { ms: 0, speaker: "planner", line: typing ? "Taking notes…" : "Tell me a bit more.", moods: { planner: "work", coder: "idle", reviewer: "idle" } };
+    s = { ms: 0, speaker: first, line: typing ? "Taking notes…" : mode === "research" ? "What should I look up?" : "Tell me a bit more.", moods: { [first]: "work" } };
   else
     s = {
       ms: 0,
-      speaker: "coder",
-      line: typing ? "Ooh, I can build that." : "Ready when you are.",
-      moods: { planner: "happy", coder: typing ? "work" : "happy", reviewer: typing ? "idle" : "happy" },
+      speaker: second,
+      line: typing ? (mode === "research" ? "Ooh, I can dig into that." : "Ooh, I can build that.") : "Ready when you are.",
+      moods: Object.fromEntries(AGENTS.map((a) => [a, typing && a !== first ? (a === second ? "work" : "idle") : "happy"])) as Moods,
     };
 
-  const from: MascotAgent = s.token === "plan" ? "planner" : "coder";
-  const to: MascotAgent = s.token === "plan" ? "coder" : "reviewer";
+  const from = s.speaker;
+  const to = s.token?.to ?? s.speaker;
   const gaze: MascotAgent = s.token ? (tokenOut ? to : from) : s.speaker;
 
   return (
-    <div className="stage" aria-live="polite">
+    <div className={`stage stage-${mode}`} aria-live="polite">
       {AGENTS.map((a, i) => (
         <Member
           key={a}
+          agents={AGENTS}
           agent={a}
           index={i}
-          mood={s.moods[a]}
+          mood={s.moods[a] ?? "idle"}
           speaking={s.speaker === a}
           line={s.line}
           lookDown={!empty && typing}
           gaze={gaze}
           pointer={pointer}
           pointerIdle={pointerIdle}
-          pulse={pulses[a]}
+          pulse={pulses[a] ?? null}
           register={register}
           overlay={
             <AnimatePresence>
-              {a === "coder" && s.sparks && <Sparks key="sparks" />}
-              {a === "reviewer" && s.check && <Check key="check" />}
+              {a === s.speaker && s.sparks && <Sparks key={`sparks-${a}`} bits={s.sparks} />}
+              {a === AGENTS[AGENTS.length - 1] && s.check && <Check key="check" />}
             </AnimatePresence>
           }
         />
@@ -394,14 +418,14 @@ export default function MascotStage({ text }: { text: string }) {
 
       {/* the hand-off: a plan card, then a file, arcs from one agent to the next */}
       <AnimatePresence>
-        {centers && s.token && tokenOut && empty && !reduce && (
+        {centers && s.token && tokenOut && empty && !reduce && centers[from] != null && centers[to] != null && (
           <motion.span
-            key={`${s.token}-${cycle}`}
-            className={`stage-token t-${s.token}`}
+            key={`${s.token.icon}-${step}-${cycle}`}
+            className={`stage-token t-${s.token.icon === "plan" || s.token.icon === "link" ? "plan" : "file"}`}
             aria-hidden
             initial={{ x: centers[from], y: -6, opacity: 0, scale: 0.6, rotate: -20 }}
             animate={{
-              x: [centers[from], (centers[from] + centers[to]) / 2, centers[to]],
+              x: [centers[from]!, (centers[from]! + centers[to]!) / 2, centers[to]!],
               y: [-6, -54, -4],
               opacity: [0, 1, 1, 1],
               scale: [0.6, 1.15, 0.85],
@@ -410,8 +434,12 @@ export default function MascotStage({ text }: { text: string }) {
             exit={{ opacity: 0, scale: 0.3, transition: { duration: 0.12 } }}
             transition={{ duration: FLIGHT_MS / 1000, ease: [0.3, 0, 0.4, 1] }}
           >
-            {s.token === "plan" ? (
+            {s.token.icon === "plan" || s.token.icon === "note" ? (
               <svg viewBox="0 0 16 16" width="14" height="14"><path d="M4 5h8M4 8h8M4 11h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            ) : s.token.icon === "link" ? (
+              <svg viewBox="0 0 16 16" width="14" height="14"><path d="M7 9.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 6.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+            ) : s.token.icon === "doc" ? (
+              <b>[n]</b>
             ) : (
               <b>&lt;/&gt;</b>
             )}
@@ -422,14 +450,15 @@ export default function MascotStage({ text }: { text: string }) {
       {/* letters you type float up into the Planner */}
       {centers &&
         glyphs.map((g) => {
-          const start = (centers.coder ?? 0) + g.x;
+          const target = centers[first] ?? 0;
+          const start = (centers[second] ?? 0) + g.x;
           return (
             <motion.span
               key={g.id}
               className="stage-glyph"
               aria-hidden
               initial={{ x: start, y: 70, opacity: 0, scale: 1.2 }}
-              animate={{ x: [start, (start + centers.planner) / 2, centers.planner], y: [70, 4, -14], opacity: [0, 1, 0.2], scale: [1.2, 1, 0.4] }}
+              animate={{ x: [start, (start + target) / 2, target], y: [70, 4, -14], opacity: [0, 1, 0.2], scale: [1.2, 1, 0.4] }}
               transition={{ duration: 0.82, ease: "easeOut" }}
             >
               {g.ch}

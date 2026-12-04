@@ -148,6 +148,10 @@ function Zip() {
 
 function Models() {
   const rows = [
+    ["Search", "Groq gpt-oss-120b", "Cerebras, Gemini 3.5 Flash"],
+    ["Summarize", "Gemini 3.5 Flash", "Groq, Cerebras"],
+    ["Writer", "Gemini 3.6 Flash", "Gemini 3.5 Flash, Cerebras"],
+    ["Critic", "Groq gpt-oss-120b", "Cerebras, Gemini 3.5 Flash"],
     ["Planner", "Groq gpt-oss-120b", "Gemini 3.5 Flash"],
     ["Coder", "Gemini 3.6 Flash", "Gemini 3.5 Flash, Groq"],
     ["Reviewer", "Groq gpt-oss-120b", "Gemini 3.5 Flash"],
@@ -225,7 +229,7 @@ export default function FeaturesPage() {
           Everything you get from one brief
         </motion.h1>
         <motion.p className="fp-lede" initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE, delay: 0.15 }}>
-          The running app, its code, the proof that it works, and a way to keep improving it.
+          A cited report with clickable sources and .md export in Research mode; a running, tested app in Code mode.
         </motion.p>
       </section>
 
@@ -258,10 +262,10 @@ export default function FeaturesPage() {
 
       <section className="sec fp-facts">
         {[
-          [3, "agents in every build"],
+          [4, "agents in every research run"],
           [5, "themes"],
           [7, "model providers you can plug in"],
-          [1, "line to start a build"],
+          [1, "question to start"],
         ].map(([n, l]) => (
           <div key={l as string} className="fp-fact">
             <span className="fp-fact-n">

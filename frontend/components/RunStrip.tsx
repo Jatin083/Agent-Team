@@ -4,13 +4,22 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { isFinished, TaskDetail } from "@/lib/api";
 import { SPRING_FAST } from "@/lib/motion";
-import { CodeIcon, PlanIcon, ReviewIcon } from "./Icons";
+import { CodeIcon, FileIcon, PencilIcon, PlanIcon, ReviewIcon, SearchIcon } from "./Icons";
 
-const AGENTS = [
+const CODE_AGENTS = [
   { id: "planner", name: "Planner", icon: <PlanIcon size={13} /> },
   { id: "coder", name: "Coder", icon: <CodeIcon size={13} /> },
   { id: "reviewer", name: "Reviewer", icon: <ReviewIcon size={13} /> },
-] as const;
+];
+const RESEARCH_AGENTS = [
+  { id: "search", name: "Search", icon: <SearchIcon size={13} /> },
+  { id: "summarizer", name: "Summarize", icon: <FileIcon size={13} /> },
+  { id: "writer", name: "Writer", icon: <PencilIcon size={13} /> },
+  { id: "critic", name: "Critic", icon: <ReviewIcon size={13} /> },
+];
+const RESEARCH_STEP: Record<string, string> = {
+  queued: "search", searching: "search", summarizing: "summarizer", writing: "writer", critiquing: "critic",
+};
 
 function clock(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -35,13 +44,30 @@ export default function RunStrip({ detail }: { detail: TaskDetail }) {
 
   // Time since the latest run started (the task, or the newest follow-up request).
   const lastStart = [...detail.events].reverse().find((e) => e.agent === "user")?.created_at ?? created_at;
-  const active = status === "queued" || status === "planning" ? "planner" : status === "coding" ? "coder" : status === "reviewing" ? "reviewer" : null;
-  const order = ["planner", "coder", "reviewer"];
-  const at = active ? order.indexOf(active) : 3;
+  const research = detail.task.mode === "research";
+  const AGENTS = research ? RESEARCH_AGENTS : CODE_AGENTS;
+  const active = research
+    ? RESEARCH_STEP[status] ?? null
+    : status === "queued" || status === "planning" ? "planner" : status === "coding" ? "coder" : status === "reviewing" ? "reviewer" : null;
+  const order = AGENTS.map((a) => a.id);
+  const at = active ? order.indexOf(active) : AGENTS.length;
   const rounds = detail.iterations.length;
   const last = detail.iterations[rounds - 1];
+  const looped = research && last?.critique && !last.critique.passed;
 
-  const label = running
+  const label = research
+    ? running
+      ? active === "search"
+        ? looped ? "Searching for the gaps the Critic found" : "Searching the web"
+        : active === "summarizer"
+          ? "Reading and summarizing sources"
+          : active === "writer"
+            ? `Writing draft ${rounds + 1}`
+            : `Checking draft ${rounds}`
+      : status === "completed"
+        ? `Accepted after ${rounds} draft${rounds === 1 ? "" : "s"}`
+        : status === "cancelled" ? "Stopped" : status === "failed" ? "Run failed" : `Not accepted after ${rounds} drafts`
+    : running
     ? active === "planner"
       ? "Planning the build"
       : active === "coder"

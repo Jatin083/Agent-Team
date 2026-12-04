@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from app import config, db
 from app.auth import create_token, current_user, hash_password, login_limiter, verify_password, _DUMMY_HASH
 from app.graph import request_cancel, run_team
+from app.research_graph import run_research
 
 
 @asynccontextmanager
@@ -24,8 +25,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Multi-Agent LLM Team API",
-    description="Planner, Coder and Reviewer agents that plan, write and review code.",
+    title="Baton API",
+    description="Two crews on LangGraph: Search, Summarize, Report Writer and Critic for research; Planner, Coder and Reviewer for code.",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -98,6 +99,7 @@ def me(user: dict = Depends(current_user)):
 
 class TaskIn(BaseModel):
     user_input: str = Field(min_length=3, max_length=4000)
+    mode: str = Field(default="research", pattern="^(research|code)$")
     max_iter: int = Field(default=config.MAX_ITER, ge=1, le=10)
 
 
@@ -113,22 +115,25 @@ def _own_task(task_id: int, user: dict) -> dict:
     return data
 
 
-def _start(*args) -> None:
-    threading.Thread(target=run_team, args=args, daemon=True).start()
+def _start(mode: str, *args) -> None:
+    target = run_research if mode == "research" else run_team
+    threading.Thread(target=target, args=args, daemon=True).start()
 
 
 @app.get("/api/health")
 def health():
     # Short label of who runs each agent, e.g. "gemini + groq".
-    firsts = [(config.ROLE_LLMS[r] or config.LLM_PROVIDER).split(",")[0].split(":")[0].strip() for r in config.ROLE_LLMS]
-    return {"status": "ok", "provider": " + ".join(dict.fromkeys(firsts)), "max_iter": config.MAX_ITER}
+    from app.search import provider_name
+
+    firsts = [(config.ROLE_LLMS[r] or config.LLM_PROVIDER).split(",")[0].split(":")[0].strip() for r in config.ROLE_LLMS if config.ROLE_LLMS[r] or r in ("planner", "coder", "reviewer")]
+    return {"status": "ok", "provider": " + ".join(dict.fromkeys(firsts)), "search": provider_name(), "max_iter": config.MAX_ITER}
 
 
 @app.post("/api/tasks", status_code=201)
 def create_task(body: TaskIn, user: dict = Depends(current_user)):
     text = body.user_input.strip()
-    task_id = db.create_task(user["id"], text, config.LLM_PROVIDER)
-    _start(task_id, text, body.max_iter)
+    task_id = db.create_task(user["id"], text, config.LLM_PROVIDER, body.mode)
+    _start(body.mode, task_id, text, body.max_iter)
     return {"id": task_id, "status": "queued"}
 
 
@@ -149,12 +154,15 @@ def refine_task(task_id: int, body: RefineIn, user: dict = Depends(current_user)
     data = _own_task(task_id, user)
     if data["task"]["status"] not in db.FINISHED:
         raise HTTPException(409, "The team is still working on this task")
-    if not data["final_files"]:
+    mode = data["task"]["mode"]
+    if mode == "code" and not data["final_files"]:
         raise HTTPException(409, "There is no code to change yet")
+    if mode == "research" and not data["final_report"]:
+        raise HTTPException(409, "There is no report to change yet")
     request = body.request.strip()
     db.add_event(task_id, "user", request)
     db.set_status(task_id, "queued")
-    _start(task_id, data["task"]["user_input"], body.max_iter, request)
+    _start(mode, task_id, data["task"]["user_input"], body.max_iter, request)
     return {"id": task_id, "status": "queued"}
 
 

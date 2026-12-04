@@ -7,6 +7,8 @@ import { api, ApiError, isFinished, STATUS_LABEL, TaskDetail, TaskStatus, tasksC
 import { FADE, SPRING } from "@/lib/motion";
 import { hide, unhide } from "@/lib/pendingDelete";
 import Composer from "./Composer";
+import ReportView from "./ReportView";
+import ResearchThread from "./ResearchThread";
 import { DownloadIcon, ExternalIcon, PanelIcon, TrashIcon, XIcon } from "./Icons";
 import RunStrip from "./RunStrip";
 import Thread from "./Thread";
@@ -76,7 +78,7 @@ export default function TaskView({ taskId }: { taskId: number }) {
         if (prev && !isFinished(prev) && isFinished(d.task.status)) {
           toast({
             message:
-              d.task.status === "completed" ? "Approved. Your app is ready." :
+              d.task.status === "completed" ? (d.task.mode === "research" ? "Accepted. Your report is ready." : "Approved. Your app is ready.") :
               d.task.status === "cancelled" ? "Stopped." :
               d.task.status === "failed" ? "The run failed." : "Not approved within the round limit.",
           });
@@ -123,6 +125,7 @@ export default function TaskView({ taskId }: { taskId: number }) {
 
   const { task, iterations } = detail;
   const last = iterations[iterations.length - 1];
+  const research = task.mode === "research";
 
   async function stopTask() {
     try {
@@ -169,7 +172,7 @@ export default function TaskView({ taskId }: { taskId: number }) {
             </>
           }
         >
-          {last && (
+          {last && !research && (
             <a className="btn btn-outline btn-sm" href={api.previewUrl(task.share_id)} target="_blank" rel="noopener noreferrer">
               <ExternalIcon size={14} /> <span className="hide-sm">Open app</span>
             </a>
@@ -179,7 +182,7 @@ export default function TaskView({ taskId }: { taskId: number }) {
               <PanelIcon size={17} />
             </button>
           )}
-          {last && !running && (
+          {last && !running && !research && (
             <button className="icon-btn ghost" onClick={() => api.downloadZip(taskId).catch((e) => setError(e.message))} aria-label="Download zip" title="Download .zip">
               <DownloadIcon size={16} />
             </button>
@@ -195,15 +198,19 @@ export default function TaskView({ taskId }: { taskId: number }) {
           </div>
           <div className="chat-inner">
             {error && <p className="error">{error}</p>}
-            <Thread
-              detail={detail}
-              animateNew={live}
-              onOpenArtifact={(r) => openPanel(r)}
-              onOpenFile={(r, f) => {
-                setFocusFile({ name: f, at: Date.now() });
-                openPanel(r);
-              }}
-            />
+            {research ? (
+              <ResearchThread detail={detail} animateNew={live} onOpenReport={(r) => openPanel(r)} />
+            ) : (
+              <Thread
+                detail={detail}
+                animateNew={live}
+                onOpenArtifact={(r) => openPanel(r)}
+                onOpenFile={(r, f) => {
+                  setFocusFile({ name: f, at: Date.now() });
+                  openPanel(r);
+                }}
+              />
+            )}
           </div>
         </div>
 
@@ -214,11 +221,13 @@ export default function TaskView({ taskId }: { taskId: number }) {
             onSubmit={refine}
             onStop={stopTask}
             running={running}
-            placeholder="Ask for a change, like “add a dark mode”"
+            placeholder={research ? "Ask for a change, like “add a section on costs”" : "Ask for a change, like “add a dark mode”"}
             disabled={!running && !last}
-            hint={running ? "The team is working… press stop to end the run" : "Waiting for the first version…"}
+            hint={running ? "The crew is working… press stop to end the run" : research ? "Waiting for the first draft…" : "Waiting for the first version…"}
           />
-          <p className="dock-note">Agents can make mistakes. The Reviewer&apos;s tests are the check.</p>
+          <p className="dock-note">
+            {research ? "Agents can make mistakes. Check the cited sources before you rely on a claim." : "Agents can make mistakes. The Reviewer’s tests are the check."}
+          </p>
         </div>
       </section>
 
@@ -236,13 +245,17 @@ export default function TaskView({ taskId }: { taskId: number }) {
             <div className="art-head">
               <div className="art-title">
                 <b title={task.user_input}>{task.user_input}</b>
-                <small>Web app</small>
+                <small>{research ? "Research report" : "Web app"}</small>
               </div>
               <button className="icon-btn ghost" onClick={() => setPanel(false)} aria-label="Close the result panel" title="Close">
                 <XIcon size={16} />
               </button>
             </div>
-            <Workspace detail={detail} round={round} setRound={setRound} focusFile={focusFile} />
+            {research ? (
+              <ReportView detail={detail} round={round} setRound={setRound} />
+            ) : (
+              <Workspace detail={detail} round={round} setRound={setRound} focusFile={focusFile} />
+            )}
           </motion.aside>
         )}
       </AnimatePresence>

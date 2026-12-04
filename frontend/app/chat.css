@@ -86,7 +86,7 @@
 }
 .cmp:focus-within { border-color: color-mix(in srgb, var(--ink) 28%, transparent); }
 .cmp.is-disabled { background: var(--c-side); }
-.cmp textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: inherit; font-size: 1rem; line-height: 1.5; color: var(--ink); max-height: 220px; }
+.cmp textarea { width: 100%; border: 0; outline: 0; resize: none; background: transparent; font: inherit; font-size: 1rem; line-height: 1.5; color: var(--ink); max-height: 220px; overflow-y: hidden; scrollbar-width: thin; }
 .cmp textarea::placeholder { color: var(--muted); }
 .cmp-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .cmp-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px 0 12px; border-radius: 999px; border: 1px solid var(--line); color: var(--c-text-2); font-size: 0.82rem; }
@@ -149,12 +149,12 @@
 .shell .file-chip:hover { background: var(--c-active); }
 
 .shimmer {
-  margin: 2px 0 0 4px; font-size: 0.92rem; width: fit-content;
-  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--ink) 50%, var(--muted) 60%, var(--muted) 100%);
-  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: shimmer 1.8s linear infinite;
+  /* unslop: a live status reads as muted text with a calm fade, not gradient text */
+  margin: 2px 0 0 4px; font-size: 0.92rem; width: fit-content; color: var(--muted);
+  animation: shimmer 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes shimmer { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .shimmer { animation: none; } }
 
 .answer { display: grid; gap: 14px; line-height: 1.65; }
 .answer p { margin: 0; }
@@ -204,6 +204,10 @@
 [data-agent="planner"] { --agent: var(--a-planner); }
 [data-agent="coder"] { --agent: var(--a-coder); }
 [data-agent="reviewer"] { --agent: var(--a-reviewer); }
+[data-agent="search"] { --agent: var(--a-planner); }
+[data-agent="summarizer"] { --agent: var(--a-coder); }
+[data-agent="writer"] { --agent: var(--a-writer); }
+[data-agent="critic"] { --agent: var(--a-reviewer); }
 
 /* your brief: solid ink, so it reads as the instruction, not a reply */
 .shell .bubble { background: var(--c-user); color: var(--c-on-brief); border-radius: 18px 18px 6px 18px; }
@@ -353,18 +357,58 @@
 .mascot { display: block; overflow: visible; flex: none; }
 .mascot .m-body { transform-box: fill-box; transform-origin: 50% 100%; }
 .m-eyes { transform-box: fill-box; transform-origin: center; }
-.m-idle .m-eyes { animation: m-blink 4.2s infinite; }
-.m-work .m-body { animation: m-bob 0.9s ease-in-out infinite; }
-.m-work .m-antenna { animation: m-pulse 0.9s ease-in-out infinite; }
-.m-happy .m-body { animation: m-hop 520ms cubic-bezier(0.3, 1.6, 0.5, 1) 1; }
-.m-sad .m-body { animation: m-shake 420ms ease-in-out 1; }
-.m-sad .m-sweat { animation: m-drip 1.8s ease-in infinite; }
-@keyframes m-blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
-@keyframes m-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
-@keyframes m-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-@keyframes m-hop { 0% { transform: translateY(0) scale(1, 1); } 40% { transform: translateY(-4px) scale(0.96, 1.04); } 100% { transform: none; } }
-@keyframes m-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1.5px); } 75% { transform: translateX(1.5px); } }
-@keyframes m-drip { 0% { transform: translateY(0); opacity: 1; } 80% { transform: translateY(3px); opacity: 1; } 100% { transform: translateY(4px); opacity: 0; } }
+/* Mascot motion: calm and purposeful, never frantic.
+   - Mood changes are states the body eases into (critically damped curve, no snap), so they read as reactions.
+   - Each agent at work has ONE slow signature move with a hold in it (look, stroke, inspect), not a jitter loop.
+   - Overshoot only where there is momentum: the happy hop. Everything else settles without bounce.
+   - Small amplitudes (1-2px, a few degrees): these are 24-64px characters. Reduced motion turns it all off below. */
+.mascot { --settle: cubic-bezier(0.22, 1, 0.36, 1); --calm: cubic-bezier(0.45, 0, 0.55, 1); --hop: cubic-bezier(0.34, 1.3, 0.64, 1); }
+.mascot .m-body { transition: transform 480ms var(--settle); }
+.m-eyes, .m-pupils, .m-tool, .m-scope, .m-lens, .m-beak, .m-antenna { transform-box: fill-box; }
+.m-pupils { transition: transform 360ms var(--settle); }
+
+/* idle: barely-there breathing, a natural blink (sometimes a double), a rare glance */
+.m-idle .m-body { animation: m-breathe 4.2s var(--calm) infinite; }
+.m-idle .m-eyes { animation: m-blink 5.4s infinite; }
+.m-idle .m-pupils { animation: m-glance 11s var(--calm) infinite; }
+
+/* work: focused. A slow lean-in that holds, plus the agent's own move */
+.m-work .m-body { animation: m-focus 2.4s var(--calm) infinite; }
+.m-work .m-eyes { animation: m-blink 6.2s infinite; }
+.m-work .m-antenna { transform-origin: 50% 100%; animation: m-signal 1.6s var(--calm) infinite; }
+.m-search.m-work .m-body { animation: m-look 3.2s var(--calm) infinite; }
+.m-search.m-work .m-scope { transform-origin: center; animation: m-scope 3.2s var(--calm) infinite; }
+.m-summarizer.m-work .m-tool { transform-origin: 50% 100%; animation: m-stroke 1.8s var(--calm) infinite; }
+.m-writer.m-work .m-tool { transform-origin: 0% 100%; animation: m-quill 1.4s var(--calm) infinite; }
+.m-critic.m-work .m-lens, .m-reviewer.m-work .m-lens { transform-origin: center; animation: m-inspect 2.6s var(--settle) infinite; }
+.m-planner.m-work .m-body { animation: m-think 3.4s var(--calm) infinite; }
+.m-coder.m-work .m-body { animation: m-focus 1.2s var(--calm) infinite; }
+
+/* happy: one hop with a soft landing, then back to calm breathing */
+.m-happy .m-body { animation: m-hop 680ms var(--hop) 1 both, m-breathe 4.2s var(--calm) 680ms infinite; }
+
+/* sad: the body sinks a little and stays there; one slow sweat drop */
+.m-sad .m-body { transform: translateY(1.5px) scale(1.02, 0.96); }
+.m-sad .m-sweat { animation: m-drip 2.6s var(--calm) infinite; }
+
+/* a crew never moves in lockstep */
+.crew-mascots .mascot:nth-child(2) .m-body, .crew-mascots .mascot:nth-child(2) .m-eyes { animation-delay: -0.6s; }
+.crew-mascots .mascot:nth-child(3) .m-body, .crew-mascots .mascot:nth-child(3) .m-eyes { animation-delay: -1.3s; }
+.crew-mascots .mascot:nth-child(4) .m-body, .crew-mascots .mascot:nth-child(4) .m-eyes { animation-delay: -2.1s; }
+
+@keyframes m-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 0.985); } }
+@keyframes m-blink { 0%, 90%, 94.5%, 100% { transform: scaleY(1); } 92% { transform: scaleY(0.08); } }
+@keyframes m-glance { 0%, 44%, 100% { transform: translateX(0); } 48%, 58% { transform: translateX(-1.2px); } 62%, 72% { transform: translateX(1px); } 76% { transform: translateX(0); } }
+@keyframes m-focus { 0%, 100% { transform: translateY(0) rotate(0deg); } 40%, 60% { transform: translateY(0.8px) rotate(-1.5deg); } }
+@keyframes m-signal { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+@keyframes m-look { 0%, 100% { transform: rotate(0deg); } 20%, 38% { transform: rotate(-5deg); } 62%, 80% { transform: rotate(5deg); } }
+@keyframes m-scope { 0%, 100% { transform: scale(1); } 20%, 38%, 62%, 80% { transform: scale(1.06); } 50% { transform: scale(1); } }
+@keyframes m-stroke { 0%, 15%, 100% { transform: rotate(0deg) translate(0, 0); } 45%, 60% { transform: rotate(-12deg) translate(-1.5px, 0.5px); } }
+@keyframes m-quill { 0%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-7deg); } 55% { transform: rotate(3deg); } 75% { transform: rotate(-3deg); } }
+@keyframes m-inspect { 0%, 55%, 100% { transform: scale(1) translate(0, 0); } 18%, 40% { transform: scale(1.16) translate(-0.6px, -0.4px); } }
+@keyframes m-think { 0%, 100% { transform: rotate(0deg); } 25%, 55% { transform: rotate(-5deg) translateY(-0.5px); } 75% { transform: rotate(1.5deg); } }
+@keyframes m-hop { 0% { transform: translateY(0) scale(1, 1); } 20% { transform: translateY(0) scale(1.06, 0.92); } 55% { transform: translateY(-6px) scale(0.97, 1.04); } 80% { transform: translateY(0) scale(1.03, 0.97); } 100% { transform: translateY(0) scale(1, 1); } }
+@keyframes m-drip { 0% { transform: translateY(-1px); opacity: 0; } 15% { opacity: 1; } 80% { transform: translateY(3px); opacity: 1; } 100% { transform: translateY(4px); opacity: 0; } }
 
 /* timeline avatars are the mascots themselves */
 .lane-avatar { background: transparent !important; box-shadow: none !important; width: 34px; height: 34px; margin-left: -1px; }
@@ -496,3 +540,65 @@
 .shell, main.public { position: relative; z-index: 1; }
 .shell .sidebar { position: relative; z-index: 2; }
 [data-theme="aurora"] .shell .main { background: transparent; }
+
+/* ---------- research mode ---------- */
+.mode-switch { display: flex; justify-content: center; margin-bottom: 18px; }
+.cmp-crew { display: inline-flex; align-items: center; gap: 8px; }
+.mode-tag { margin-left: auto; flex: none; font: 600 10px/1 var(--font-mono, ui-monospace, monospace); padding: 3px 5px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted, #888); }
+.mode-tag.mode-research { color: var(--a-planner); border-color: color-mix(in srgb, var(--a-planner) 35%, transparent); }
+.lane-log { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; display: grid; gap: 4px; }
+
+.rflow { margin: 8px auto 20px; width: 100%; max-width: 980px; color: var(--line-strong, color-mix(in srgb, currentColor 35%, transparent)); }
+.rflow.is-compact { max-width: 720px; margin: 4px auto 16px; }
+.rflow svg { width: 100%; height: auto; display: block; overflow: visible; }
+.rf-node rect { fill: var(--c-card, var(--bg)); stroke: var(--line); stroke-width: 1.5; transition: stroke 0.2s, fill 0.2s; }
+.rf-node.is-io rect { stroke-dasharray: 5 4; }
+.rf-node.is-lit rect { stroke: var(--agent, var(--ink)); stroke-width: 2.5; fill: color-mix(in srgb, var(--agent, var(--ink)) 10%, var(--c-card, var(--bg))); }
+.rf-label { font: 600 15px/1 var(--font-sans, system-ui); fill: var(--ink); }
+.rf-sub { font: 400 11px/1 var(--font-sans, system-ui); fill: var(--muted, #888); }
+.rf-edge, .rf-loop { stroke: currentColor; stroke-width: 1.6; fill: none; transition: stroke 0.2s; }
+.rf-loop { stroke-dasharray: 6 5; }
+.rf-edge.is-lit, .rf-loop.is-lit { stroke: var(--a-reviewer); stroke-width: 2.4; color: var(--a-reviewer); }
+.rf-loop-label, .rf-edge-label { font: 500 11px/1 var(--font-sans, system-ui); fill: var(--muted, #888); }
+.rf-caption { font: 500 11px/1 var(--font-mono, ui-monospace, monospace); fill: var(--muted, #888); }
+.rflow.is-compact .rf-caption { display: none; }
+
+.rv-actions { margin-left: auto; display: flex; gap: 8px; }
+.report-scroll { overflow: auto; flex: 1; min-height: 0; padding: 8px 4px 32px; }
+.report-md { max-width: 72ch; margin: 0 auto; padding: 8px 20px; font-size: 15.5px; line-height: 1.65; }
+.report-md h1 { font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; margin: 8px 0 14px; }
+.report-md h2 { font-size: 19px; margin: 28px 0 8px; letter-spacing: -0.01em; }
+.report-md h3 { font-size: 16px; margin: 20px 0 6px; }
+.report-md p, .report-md ul, .report-md ol { margin: 0 0 12px; }
+.report-md ul, .report-md ol { padding-left: 22px; }
+.report-md table { border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+.report-md th, .report-md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.report-md a { color: var(--a-planner); }
+.report-md a.cite { font-size: 0.78em; vertical-align: super; text-decoration: none; padding: 0 1px; font-weight: 600; }
+.src-list li { margin-bottom: 6px; scroll-margin: 80px; }
+.src-list li small { display: block; color: var(--muted, #888); font-size: 12px; }
+.src-list li:target { background: color-mix(in srgb, var(--a-reviewer) 15%, transparent); border-radius: 6px; }
+.src-cards { list-style: none; margin: 0; padding: 0 12px; display: grid; gap: 10px; }
+.src-card { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--c-card, transparent); }
+.src-card.is-dropped { opacity: 0.55; }
+.src-card p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; }
+.src-card ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.src-card small { display: block; font-size: 12px; margin-top: 2px; }
+.src-ref { flex: none; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; font: 600 12px/1 var(--font-mono, ui-monospace, monospace); background: color-mix(in srgb, var(--a-planner) 14%, transparent); color: var(--a-planner); }
+.src-title { font-weight: 600; color: inherit; text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+.src-title:hover { text-decoration: underline; }
+.pad-x { padding: 0 14px; }
+.skeleton-doc { width: 70%; max-width: 360px; display: grid; gap: 10px; margin-bottom: 16px; }
+.skeleton-doc i { height: 10px; border-radius: 5px; background: var(--line); }
+.skeleton-doc i:first-child { width: 60%; height: 16px; }
+.skeleton-doc i:last-child { width: 80%; }
+
+/* start page: no visible scrollbar; tighter so it fits one screen */
+.brief { scrollbar-width: none; }
+.brief::-webkit-scrollbar { display: none; }
+.brief.has-stage { padding-top: 4vh; gap: 12px; }
+.brief .rflow.is-compact { max-width: 600px; margin: 0 auto 4px; }
+.mode-switch { margin-bottom: 4px; }
+/* phone/tablet: the sidebar is an off-canvas drawer, never in the page flow (stops the page scroll) */
+@media (max-width: 900px) { .shell .sidebar { position: fixed; } }
+@media (prefers-reduced-motion: reduce) { .mascot .m-body, .m-pupils { transition: none; } }

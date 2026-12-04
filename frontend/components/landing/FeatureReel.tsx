@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Mascot from "../Mascot";
 
 /*
- * Features as rounded cards that open like cuberto.com's "What we do" list, each with a small mascot
+ * Features of both crews (research first, then code) as rounded cards that open like cuberto.com's "What we do" list, each with a small mascot
  * scene on the right that acts the feature out.
  */
 
@@ -125,12 +125,70 @@ function AskScene() {
   );
 }
 
+function SearchScene() {
+  const qs: [string, number][] = [["heat pump vs gas boiler cost", 4], ["heat pump cold climate", 3], ["heat pump grants 2026", 2]];
+  return (
+    <div className="fr-scene">
+      <Mascot agent="search" mood="work" size={64} />
+      <ol className="fr-paper">
+        {qs.map(([q, n], i) => (
+          <motion.li key={q} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.25 + i * 0.4, duration: 0.4, ease: EASE }}>
+            <span className="fr-num">{i + 1}</span>
+            <span style={{ flex: 1 }}>{q}</span>
+            <motion.b initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.55 + i * 0.4 }} className="fr-count">{n} sources</motion.b>
+          </motion.li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function NotesScene() {
+  const rows: [string, boolean][] = [["[1] Energy agency field study", true], ["[2] Cold-climate trial", true], ["[3] Duplicate of [1]", false], ["[4] Cookie banner, no text", false]];
+  return (
+    <div className="fr-scene">
+      <Mascot agent="summarizer" mood="work" size={64} />
+      <ol className="fr-paper">
+        {rows.map(([r, keep], i) => (
+          <motion.li key={r} initial={{ opacity: 0, x: -8 }} animate={{ opacity: keep ? 1 : 0.5, x: 0 }} transition={{ delay: 0.25 + i * 0.35, duration: 0.4, ease: EASE }}>
+            <span className={`fr-tag ${keep ? "keep" : "drop"}`}>{keep ? "kept" : "drop"}</span>
+            <span style={{ textDecoration: keep ? "none" : "line-through" }}>{r}</span>
+          </motion.li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function ReportScene() {
+  return (
+    <div className="fr-scene">
+      <Mascot agent="writer" mood="work" size={56} />
+      <div className="fr-paper fr-report">
+        <motion.b initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}>Heat pumps vs gas boilers</motion.b>
+        <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6, duration: 0.4, ease: EASE }}>
+          Running costs fall by about a third in mild climates <sup>[1]</sup><sup>[2]</sup>.
+        </motion.p>
+        <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.4, ease: EASE }}>
+          Savings shrink below -10°C <sup>[2]</sup>.
+        </motion.p>
+      </div>
+      <motion.div className="fr-peek" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 1.6, type: "spring", stiffness: 300, damping: 22 }}>
+        <Mascot agent="critic" mood="happy" size={48} />
+      </motion.div>
+    </div>
+  );
+}
+
 const FEATURES: Feature[] = [
-  { title: "A plan before any code", text: "The Planner turns your one-line brief into steps: which files, what to check, what to test.", file: "plan.md", facts: ["Planner", "4 steps"], Scene: PlanScene },
-  { title: "Code that opens anywhere", text: "The Coder writes a small web app with no build step. It runs in any browser.", file: "logic.js", facts: ["Coder", "no build step"], Scene: CodeScene },
-  { title: "Tests decide, not the model", text: "The Reviewer checks every file and runs the unit tests. A failing test sends the code back with the reason.", file: "test report", facts: ["Reviewer", "node --test"], Scene: TestScene },
+  { title: "Your question becomes searches", text: "Search splits the question into focused sub-questions, searches the web and reads each page. Every URL is kept.", file: "search", facts: ["Search", "DuckDuckGo or Tavily"], Scene: SearchScene },
+  { title: "Only the strong sources stay", text: "Summarize writes notes for each source and drops thin, off-topic or duplicate pages, with the reason.", file: "notes", facts: ["Summarize", "drops weak sources"], Scene: NotesScene },
+  { title: "A report where every claim is cited", text: "The Writer drafts Markdown with inline citations. The Critic sends it back to Search or Summarize until it holds up. Export it as .md.", file: "report.md", facts: ["Writer + Critic", "clickable [n]"], Scene: ReportScene },
+  { title: "Code mode: a plan before any code", text: "The Planner turns your one-line brief into steps: which files, what to check, what to test.", file: "plan.md", facts: ["Planner", "4 steps"], Scene: PlanScene },
+  { title: "Code mode: code that opens anywhere", text: "The Coder writes a small web app with no build step. It runs in any browser.", file: "logic.js", facts: ["Coder", "no build step"], Scene: CodeScene },
+  { title: "Code mode: tests decide, not the model", text: "The Reviewer checks every file and runs the unit tests. A failing test sends the code back with the reason.", file: "test report", facts: ["Reviewer", "node --test"], Scene: TestScene },
   { title: "Live preview next to the chat", text: "The app runs in a sandbox beside the conversation. One click opens it in its own tab.", file: "localhost · preview", facts: ["sandboxed", "opens in a new tab"], Scene: PreviewScene },
-  { title: "Ask for more, keep what works", text: "Type a change and the team goes another round, starting from the last version.", file: "follow-up", facts: ["full context", "next round"], Scene: AskScene },
+  { title: "Ask for more, keep what works", text: "Type a change and the crew goes another round, from the last report or the last version of the app.", file: "follow-up", facts: ["full context", "next round"], Scene: AskScene },
 ];
 
 /*
@@ -233,7 +291,10 @@ export default function FeatureReel() {
   const o2 = useMotionValue(0);
   const o3 = useMotionValue(0);
   const o4 = useMotionValue(0);
-  const opens = [o0, o1, o2, o3, o4];
+  const o5 = useMotionValue(0);
+  const o6 = useMotionValue(0);
+  const o7 = useMotionValue(0);
+  const opens = [o0, o1, o2, o3, o4, o5, o6, o7]; // one per feature (hooks can't be made in a loop)
   const [frameH, setFrameH] = useState(800);
 
   const { scrollYProgress } = useScroll({ target: track, offset: ["start 80px", "end end"] });

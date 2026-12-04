@@ -14,6 +14,8 @@ services:
       MAX_ITER: ${MAX_ITER:-3}
       RUN_GENERATED_TESTS: ${RUN_GENERATED_TESTS:-}
       CORS_ORIGINS: http://localhost:3000
+      SEARCH_PROVIDER: ${SEARCH_PROVIDER:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
       JWT_SECRET: ${JWT_SECRET:-}
     volumes:
       - agents-data:/app/data

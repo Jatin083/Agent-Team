@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
-import Mascot, { MascotAgent, Mood } from "../Mascot";
+import Mascot, { CodeAgent, Mood } from "../Mascot";
 import Relay, { Stage } from "../Relay";
 
 /*
@@ -14,7 +14,7 @@ type Step = {
   round: number;
   rework: boolean;
   ms: number;
-  who: MascotAgent;
+  who: CodeAgent;
   mood: Mood;
   text: string;
   tests?: [number, number];
@@ -30,7 +30,7 @@ const STEPS: Step[] = [
   { stage: "done", round: 2, rework: false, ms: 3600, who: "planner", mood: "happy", text: "Ready to open in a new tab", tone: "pass" },
 ];
 
-const NAME: Record<MascotAgent, string> = { planner: "Planner", coder: "Coder", reviewer: "Reviewer" };
+const NAME: Record<CodeAgent, string> = { planner: "Planner", coder: "Coder", reviewer: "Reviewer" };
 
 function Meter({ passed, total }: { passed: number; total: number }) {
   return (

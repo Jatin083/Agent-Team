@@ -84,13 +84,15 @@ class OpenAICompatLLM:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "max_completion_tokens": config.FREELLMAPI_MAX_TOKENS,
         }
-        if role == "reviewer":
-            # The Reviewer answers with one small JSON object; JSON mode keeps it valid.
+        if role in ("reviewer", "search", "summarizer", "critic"):
+            # These agents answer with one JSON object; JSON mode keeps it valid.
             args["response_format"] = {"type": "json_object"}
         if "gpt-oss" in self.model:
             args["reasoning_effort"] = "low"  # leave the token budget for the code, not the thinking
-        if role in ("planner", "reviewer"):
+        if role in ("planner", "reviewer", "search", "critic"):
             args["max_completion_tokens"] = min(config.FREELLMAPI_MAX_TOKENS, 3000)  # short answers
+        elif role in ("summarizer", "writer"):
+            args["max_completion_tokens"] = min(config.FREELLMAPI_MAX_TOKENS, 8000)
         for attempt in range(4):
             try:
                 response = self.client.chat.completions.create(**args)
@@ -173,6 +175,12 @@ class MockLLM:
     def complete(self, system: str, prompt: str, role: str = "", context: dict | None = None) -> str:
         context = context or {}
         time.sleep(config.MOCK_DELAY)
+        if role in ("search", "summarizer", "writer", "critic"):
+            from app import research_mock
+
+            fn = {"search": research_mock.search, "summarizer": research_mock.summarize,
+                  "writer": research_mock.write, "critic": research_mock.critique}[role]
+            return fn(context)
         task = context.get("task", "")
         tpl = TEMPLATES[pick_template(task)]
         if role == "planner":
@@ -258,9 +266,12 @@ def _make(provider: str, model: str = ""):
 
 
 def get_llm(role: str = ""):
-    """The model for one agent. PLANNER_LLM / CODER_LLM / REVIEWER_LLM can name a chain such as
+    """The model for one agent. PLANNER_LLM ... CRITIC_LLM can name a chain such as
     "gemini:gemini-3.6-flash, groq"; models without a key are skipped. Default: LLM_PROVIDER."""
-    spec = config.ROLE_LLMS.get(role) or config.LLM_PROVIDER
+    # A research role without its own chain borrows the code crew's matching chain, so an existing
+    # deployment that only sets PLANNER_LLM / CODER_LLM / REVIEWER_LLM runs both crews on real models.
+    borrow = {"search": "planner", "summarizer": "reviewer", "writer": "coder", "critic": "reviewer"}
+    spec = config.ROLE_LLMS.get(role) or config.ROLE_LLMS.get(borrow.get(role, ""), "") or config.LLM_PROVIDER
     chain, problems = [], []
     for item in (s.strip() for s in spec.split(",")):
         if not item:

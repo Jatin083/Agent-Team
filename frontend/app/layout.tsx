@@ -13,8 +13,8 @@ const mono = Geist_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], var
 const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", variable: "--font-serif", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Agent Team",
-  description: "Planner, Coder and Reviewer agents that plan, write and review code.",
+  title: "Baton",
+  description: "Baton, a multi-agent LLM system on LangGraph: Search, Summarize, Writer and Critic agents turn a question into a cited report. Code mode adds Planner, Coder and Reviewer.",
 };
 
 // Applies the saved theme before the first paint, so the page does not flash.

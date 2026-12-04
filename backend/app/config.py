@@ -40,17 +40,28 @@ OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openai/gpt-oss-120b:free")
 # a busy or rate-limited model hands the call to the next. Empty means LLM_PROVIDER.
 ROLE_LLMS = {
     role: os.getenv(f"{role.upper()}_LLM", "").strip()
-    for role in ("planner", "coder", "reviewer")
+    for role in ("planner", "coder", "reviewer", "search", "summarizer", "writer", "critic")
 }
+
+# Web search: auto (Tavily if TAVILY_API_KEY is set, else DuckDuckGo) | tavily | ddgs | mock (offline, fixed sources).
+# Default is mock while the LLM provider is mock, so the offline demo and the tests never touch the network.
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
+SEARCH_PROVIDER = (os.getenv("SEARCH_PROVIDER", "").strip().lower()
+                   or ("mock" if LLM_PROVIDER == "mock" and not any(ROLE_LLMS.values()) else "auto"))
+RESULTS_PER_QUERY = int(os.getenv("RESULTS_PER_QUERY", "4"))
+MAX_SOURCES = int(os.getenv("MAX_SOURCES", "14"))  # cap on sources fetched per task
+FETCH_TIMEOUT = float(os.getenv("FETCH_TIMEOUT", "10"))
+SOURCE_CHARS = int(os.getenv("SOURCE_CHARS", "3500"))  # text kept per source for the Summarizer
+
+# The Reviewer (code mode) can run the generated unit tests in a temporary folder.
+# This executes model-written code, so it is on by default only for the mock provider.
+RUN_GENERATED_TESTS = _bool("RUN_GENERATED_TESTS", LLM_PROVIDER == "mock")
+TEST_TIMEOUT = int(os.getenv("TEST_TIMEOUT", "20"))
 
 # Orchestration
 MAX_ITER = int(os.getenv("MAX_ITER", "3"))
 MOCK_DELAY = float(os.getenv("MOCK_DELAY", "0.8"))  # seconds per mock step, so progress is visible
 
-# The reviewer can run the generated unit tests in a temporary folder.
-# This executes model-written code, so it is on by default only for the mock provider.
-RUN_GENERATED_TESTS = _bool("RUN_GENERATED_TESTS", LLM_PROVIDER == "mock")
-TEST_TIMEOUT = int(os.getenv("TEST_TIMEOUT", "20"))
 
 DB_PATH = Path(os.getenv("DB_PATH", str(BASE_DIR / "data" / "agents.db")))
 

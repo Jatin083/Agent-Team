@@ -3,19 +3,22 @@
 import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { useEffect, useRef, useState } from "react";
+import Mascot, { Mood } from "../Mascot";
 
 /*
- * First-visit intro for the landing pages (once per browser session).
- * 1. An inverted panel; a band in the brand colour opens at the left.
- * 2. The band runs across while a "loading /0-100" counter fills and the wordmark rises letter by letter.
- * 3. The letters drop out, the band floods the screen, and the panel wipes upward to reveal the page.
+ * First-visit intro for the landing pages (once per browser session): the relay boots up.
+ * The research crew pops in on a line; a progress line runs from Search to Summarize to the Writer to the Critic, each
+ * one gets to work as the line reaches it, the tests pass, the crew hops, and the panel closes like an
+ * iris to reveal the page. It is drawn from the theme's own colours, so it matches every theme.
  * The inline script in app/layout.tsx sets <html data-intro="running"> before first paint, so the page
  * never flashes underneath; this component plays the timeline and then sets data-intro="done".
  */
 
 export const INTRO_PATHS = ["/", "/how-it-works", "/features", "/built-with"];
 export const INTRO_KEY = "intro-seen";
-const WORD = "Agent Team";
+
+const CREW = ["search", "summarizer", "writer", "critic"] as const;
+const STATUS = ["starting the crew", "searching the web", "taking notes", "writing the report", "checking citations", "every claim cited"];
 
 /** true once the intro has finished (or was never shown), so page entrances can wait for it */
 export function useIntroDone() {
@@ -31,6 +34,8 @@ export function useIntroDone() {
 
 export default function IntroLoader() {
   const root = useRef<HTMLDivElement>(null);
+  // 0 nobody working yet, 1 Search, 2 Summarize, 3 Writer, 4 Critic, 5 all done
+  const [stage, setStage] = useState(0);
 
   useEffect(() => {
     const el = root.current;
@@ -39,10 +44,8 @@ export default function IntroLoader() {
 
     gsap.registerPlugin(CustomEase);
     const snap = CustomEase.create("intro-snap", ".87,0,.13,1"); // slow, fast, slow
-    const hop = CustomEase.create("intro-hop", "M0,0 C0.29,0 0.348,0.05 0.422,0.134 0.494,0.217 0.484,0.355 0.5,0.5 0.518,0.662 0.515,0.793 0.596,0.876 0.701,0.983 0.72,0.987 1,1");
     const page = document.querySelector<HTMLElement>(".landing");
-    const count = el.querySelector<HTMLElement>(".intro-count b");
-    const num = { v: 0 };
+    const q = gsap.utils.selector(el);
 
     const finish = () => {
       try {
@@ -55,19 +58,27 @@ export default function IntroLoader() {
       if (page) gsap.set(page, { clearProps: "transform,transformOrigin" });
     };
 
-    const q = gsap.utils.selector(el);
-    gsap.set(q(".intro-word span"), { y: 0, yPercent: 110 }); // replaces the CSS start offset
+    // calm, critically damped arrivals; the only overshoot is the check, a moment of success
+    gsap.set(q(".intro-mate"), { y: 10, scale: 0.92, opacity: 0 });
+    gsap.set(q(".intro-fill"), { scaleX: 0 });
+    gsap.set(q(".intro-check"), { scale: 0, opacity: 0 });
+    if (page) gsap.set(page, { scale: 0.98, transformOrigin: "50% 30%" });
+
     const tl = gsap.timeline({ onComplete: finish });
-    if (page) gsap.set(page, { scale: 0.96, transformOrigin: "50% 0%" });
-    tl.to(q(".intro-band"), { clipPath: "polygon(0% 47%, 26% 47%, 26% 53%, 0% 53%)", duration: 0.8, ease: snap }, 0.2)
-      .to(q(".intro-band"), { clipPath: "polygon(0% 47%, 100% 47%, 100% 53%, 0% 53%)", duration: 1.3, ease: snap }, 1.0)
-      .to(num, { v: 100, duration: 1.3, ease: snap, onUpdate: () => count && (count.textContent = String(Math.round(num.v)).padStart(3, "0")) }, 1.0)
-      .to(q(".intro-word span"), { yPercent: 0, duration: 0.9, stagger: 0.04, ease: "power4.out" }, 1.05)
-      .to(q(".intro-word span"), { yPercent: 110, duration: 0.6, stagger: -0.03, ease: "power3.in" }, 2.35)
-      .to(q(".intro-band"), { clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)", duration: 0.8, ease: snap }, 2.45)
-      .to(q(".intro-meta"), { opacity: 0, duration: 0.2 }, 2.45)
-      .to(el, { clipPath: "inset(0% 0% 100% 0%)", duration: 1.1, ease: hop }, 3.2);
-    if (page) tl.to(page, { scale: 1, duration: 1.3, ease: "power3.inOut" }, 3.2);
+    tl.to(q(".intro-mate"), { y: 0, scale: 1, opacity: 1, duration: 0.6, ease: "power3.out", stagger: 0.08 }, 0.1)
+      .to(q(".intro-line"), { opacity: 1, duration: 0.3 }, 0.2)
+      // the line runs the relay; each agent starts work as it arrives
+      .to(q(".intro-fill"), { scaleX: 1, duration: 1.5, ease: snap }, 0.45)
+      .call(() => setStage(1), [], 0.45)
+      .call(() => setStage(2), [], 0.82)
+      .call(() => setStage(3), [], 1.2)
+      .call(() => setStage(4), [], 1.58)
+      .call(() => setStage(5), [], 2.0)
+      // the happy mood's own CSS hop plays here (staggered in chat.css), so no extra bounce on top
+      .to(q(".intro-check"), { scale: 1, opacity: 1, duration: 0.4, ease: "back.out(1.6)" }, 2.0)
+      // the panel closes like an iris and the page settles in behind it
+      .to(el, { clipPath: "circle(0% at 50% 50%)", duration: 0.75, ease: snap }, 2.75);
+    if (page) tl.to(page, { scale: 1, duration: 0.9, ease: "power3.out" }, 2.8);
 
     // a click skips straight to the page
     const skip = () => tl.progress(1);
@@ -78,17 +89,33 @@ export default function IntroLoader() {
     };
   }, []);
 
+  const mood = (i: number): Mood => (stage === CREW.length + 1 ? "happy" : stage === i + 1 ? "work" : stage > i + 1 ? "happy" : "idle");
+
   return (
     <div ref={root} className="intro" aria-hidden>
-      <div className="intro-band">
-        <span className="intro-meta intro-label">loading</span>
-        <span className="intro-meta intro-count">/<b>000</b></span>
+      <div className="intro-stage">
+        <div className="intro-crew">
+          <div className="intro-line">
+            <i className="intro-fill" />
+          </div>
+          {CREW.map((a, i) => (
+            <div key={a} className={`intro-mate${stage === i + 1 ? " on" : ""}`}>
+              <Mascot agent={a} mood={mood(i)} size={64} />
+              {a === "critic" && (
+                <span className="intro-check">
+                  <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3.5 8.5l3 3 6-7" />
+                  </svg>
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="intro-status">
+          <span key={stage}>{STATUS[stage]}</span>
+        </p>
+        <p className="intro-name">Baton</p>
       </div>
-      <p className="intro-word">
-        {[...WORD].map((c, i) => (
-          <span key={i}>{c === " " ? " " : c}</span>
-        ))}
-      </p>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { gsap } from "gsap";
 import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useEffect, useRef } from "react";
+import ResearchFlow from "@/components/ResearchFlow";
 import Mascot from "../Mascot";
 
 gsap.registerPlugin(ScrollTrigger, MotionPathPlugin, useGSAP);
@@ -24,7 +25,7 @@ const CHAPTERS = [
     n: "01",
     who: "You",
     title: "Write one line",
-    text: "Describe the app the way you would to a friend. No spec, no setup, no file names.",
+    text: "In Code mode, describe the app the way you would to a friend. No spec, no setup, no file names.",
     out: ["A brief, saved with the task", "The number of rounds the team may try"],
   },
   {
@@ -205,7 +206,7 @@ export default function HowPage() {
     <div ref={root} className="hw">
       <section className="hw-hero sec">
         <h1 className="hw-title">
-          {"From one line to tested code".split(" ").map((w, i) => (
+          {"From one question to a cited report".split(" ").map((w, i) => (
             <span key={i}>
               <span className="hw-mask">
                 <span className="hw-word">{w}</span>
@@ -213,7 +214,16 @@ export default function HowPage() {
             </span>
           ))}
         </h1>
-        <p className="hw-lede">Three agents pass the work along like a relay. When a test fails, the baton goes back, and nothing reaches you until the tests pass.</p>
+        <p className="hw-lede">Four agents pass the work along a LangGraph workflow. When the Critic finds a gap or a weak citation, the work goes back to Search or Summarize, and nothing reaches you until the report holds up.</p>
+        <ResearchFlow className="hw-rflow" />
+        <ol className="hw-rsteps">
+          <li><b>Search</b> splits your question into sub-questions, searches the web (DuckDuckGo, or Tavily with a key) and reads each page.</li>
+          <li><b>Summarize</b> keeps strong sources, drops weak or duplicate ones with a reason, and writes notes with key facts.</li>
+          <li><b>Writer</b> drafts a Markdown report with sections, inline citations [n] and a sources list.</li>
+          <li><b>Critic</b> scores coverage and citations. Missing topics go back to Search, thin notes back to Summarize, at most MAX_ITER rounds.</li>
+        </ol>
+        <h2 className="hw-code-title">Code mode: Planner, Coder, Reviewer</h2>
+        <p className="hw-lede">Switch to Code mode and the second crew builds a small web app. When a test fails, the work goes back to the Coder.</p>
 
         <div className="hw-loop" aria-hidden>
           <svg viewBox="0 0 1000 220" preserveAspectRatio="none">
